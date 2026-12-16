@@ -26,11 +26,14 @@
           <button type="button" data-w="periode" title="Periode (P)">Periode</button>
           <button type="button" data-w="jaar" title="Schooljaar (J)">Schooljaar</button>
         </div>
+        <button type="button" id="kantel" class="knop" title="Periode kantelen: weken naast elkaar zoals in Excel" hidden>
+          <svg viewBox="0 0 20 20"><path d="M4 7h12M13 4l3 3-3 3M16 13H4M7 10l-3 3 3 3"/></svg> Kantelen
+        </button>
         <h2 id="maand" aria-live="polite"></h2>
       </div>
     </div>
     <div class="kop-rechts">
-      <label class="schakel"><input type="checkbox" id="toonOverleg" checked> Overleggen</label>
+      <div id="labels" class="labels" role="group" aria-label="Labels tonen"></div>
       <label class="schakel"><input type="checkbox" id="alleenNieuw"> Alleen nieuw</label>
       <input type="search" id="zoek" placeholder="Zoeken…" aria-label="Zoeken in de planning">
       <span id="status" class="status"></span>
@@ -79,7 +82,7 @@
           <label for="fSoort">Soort</label>
           <select id="fSoort">
             <option value="activiteit">Activiteit</option>
-            <option value="overleg">Vast overleg</option>
+            <option value="overleg">Vergadering of studentbespreking</option>
           </select>
         </div>
         <label class="vink"><input type="checkbox" id="fHeleWeek"> Hele week (geen vaste dag)</label>
@@ -115,6 +118,10 @@
         <button type="submit" class="knop hoofd">Opslaan</button>
       </div>
     </form>
+    <section id="weergaveInstellingen">
+      <h2>Weergave</h2>
+      <label class="vink"><input type="checkbox" id="toonWeekend" checked> Weekend tonen (za en zo)</label>
+    </section>
     <section id="bijwerken">
       <h2>Bijwerken</h2>
       <p id="bw-status"></p>
@@ -139,6 +146,7 @@
   <script src="lib/bron.js"></script>
   <script src="lib/bewerk.js"></script>
   <script src="lib/opslaan.js"></script>
+  <script src="lib/tabschrijf.js"></script>
   <script src="kalender.js"></script>
   <script src="bijwerken.js"></script>
 </body>

@@ -49,6 +49,12 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   anders een andere plek proberen (na de laatste regel van die dag, met/zonder lege regel, onderaan, bovenaan) of weigeren
   (`PLAATSING`). Item terugvinden op regelnummer + tekst, anders op tekst als die één keer voorkomt, anders `VERANDERD`.
   Weghalen van een item met daaronder een tijdregel ("13:00 …") zet de datum voor die tijdregel.
+- `lib/tabschrijf.js` (`TabSchrijf`): SharePoint weigert de POST (contextinfo) vanaf de extensiepagina met 401/403
+  (gemeten in de echte Chrome, 0.3.0), terwijl lezen wel werkt. `Bron.schrijf` geeft dan `GEWEIGERD` en Opslaan schrijft
+  via een SharePoint-tabblad op de achtergrond (`chrome.tabs.create` met de REST-url van het bestand, `active: false`;
+  `scripting.executeScript` in wereld MAIN doet contextinfo + PUT; tabblad weer dicht). Na één keer gaat de kalender
+  meteen via het tabblad. In de test ziet Playwright een door de extensie geopend tabblad pas na het eerste verzoek;
+  daarom opent de test (alleen daar) eerst about:blank.
 - `lib/opslaan.js` (`Opslaan.voerUit`): vers ophalen (ETag) -> bewerking -> controle (nieuw bestand leesbaar, zelfde weken,
   alle items buiten de aangepaste cellen gelijk) -> `Bron.schrijf` (POST `/_api/contextinfo` voor de digest, dan POST
   `/$value` met `X-HTTP-Method: PUT` en `If-Match`). 412 = één keer opnieuw vanaf vers. Geeft `terug { voor, na }` per cel
@@ -59,6 +65,13 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   API (2 vragen), alleen afwijkende bestanden (git-hash) ophalen, manifest als laatste schrijven in de gekozen
   extensiemap (File System Access, handle in IndexedDB `jaarplanning-rv`), dan `runtime.reload()`. Dat sluit het
   kalendertabblad; `heropenKalender` (het adres) laat background.js het weer openen. Niet tijdens opslaan naar Excel.
+- **Labels** volgen de rij in Excel: activiteitenrij = Activiteit, overlegrij = Vergadering, en in de overlegrij met
+  "studentbespr" = Studentbespreking (gemeten: in de overlegrij staan teamvergaderingen, module-overleg, evaluaties en
+  studentbesprekingen, geschreven als "studentbespr…" of voluit). Knopjes in de kop om labels te verbergen
+  (`weergave.labels`; vervangt het oude vinkje Overleggen). Kolom A is leeg; er zijn geen andere inhoudsrijen.
+- Instelling **weekend tonen** (`weergave.weekend`). **Kantelen** in de periodeweergave (`weergave.gekanteld`): weken als
+  kolommen en dagen als rijen, zoals in Excel. **Vandaag** scrolt naar vandaag (of de eerstvolgende week in de planning)
+  en laat die cel even oplichten.
 - `kalender.html/.css/.js`: weergaven **Week / Maand / Periode / Schooljaar** (knoppen in de kop, toetsen W/M/P/J,
   bewaard in `weergave.weergave`, adres `?weergave=…&datum=jjjj-mm-dd`; oud `?maand=jjjj-mm` werkt nog). `bereik()`
   geeft per weergave de rijen (weken en tussenkopjes), titel en vorige/volgende (week, maand, periode; schooljaar
@@ -90,7 +103,7 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   Samenwerken in Excel Online zelf gaat via de sessie van Excel Online; een los bestand vervangen kan dan niet.
 - SharePoint werkt bij elke upload zelf `customXml/item3.xml` + `itemProps3.xml` bij en verandert de volgorde in de zip;
   dat is normaal.
-- **Nog niet gemeten:** schrijven vanaf de extensiepagina (Origin `chrome-extension://`). Weigert SharePoint dat (403 of
-  een digest-fout), dan de POST met een SharePoint-Origin laten lopen (declarativeNetRequest) of via een SharePoint-tab.
+- **Gemeten (0.3.0, echte Chrome):** schrijven vanaf de extensiepagina wordt geweigerd (contextinfo 401/403). Opgelost
+  met opslaan via een SharePoint-tabblad (lib/tabschrijf.js). Dat dit in de echte Chrome werkt is nog niet bevestigd.
 - **Aanname, niet gemeten:** Graph/Office.js (schrijven in de live Excel-sessie, ook als het bestand open is) kunnen geen
   rood en zwart in één cel zetten. Uitzoeken als de wachtrij in de praktijk te vaak vastzit.

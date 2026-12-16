@@ -7,7 +7,9 @@ Excel blijft de bron: collega's werken er gewoon in, de extensie leest het besta
 - Activiteiten op de juiste dag, vaste overleggen in grijs, rode regels uit Excel als **nieuw**
 - Klik op een item voor de originele regel en een knop die precies die cel in Excel opent
 - Zoeken, alleen nieuwe items, overleggen aan/uit; pijltjestoetsen voor de maand, T voor vandaag
-- **Weergaven:** Week, Maand, Periode en Schooljaar (knoppen bovenin of de toetsen W, M, P, J)
+- **Weergaven:** Week, Maand, Periode en Schooljaar (knoppen bovenin of de toetsen W, M, P, J). Periode kun je kantelen:
+  weken naast elkaar, zoals in Excel. Het weekend kun je uitzetten in de instellingen.
+- **Labels:** Activiteiten, Vergaderingen en Studentbesprekingen, elk met een eigen kleur en aan/uit te zetten.
 - **Bijwerken:** de extensie kijkt elk uur of er een nieuwe versie op GitHub staat (↑ op het icoon) en werkt zichzelf
   bij via Instellingen > Bijwerken. Kies daar één keer de map waarin de extensie staat.
 - **Bewerken:** items toevoegen (knop Nieuw of de + op een dag), wijzigen, verwijderen, rood/zwart maken en verslepen
@@ -16,7 +18,8 @@ Excel blijft de bron: collega's werken er gewoon in, de extensie leest het besta
 ## Bewerken en Excel tegelijk
 
 De extensie schrijft het bestand terug naar SharePoint. Zolang iemand (jij ook) de planning open heeft in Excel Online,
-houdt SharePoint het bestand op slot. Je wijziging staat dan alvast in de kalender met ◷ (wacht op Excel) en wordt
+houdt SharePoint het bestand op slot. (Opslaan gaat via een SharePoint-tabblad dat even op de achtergrond opent en
+weer sluit; SharePoint staat opslaan vanaf de extensie zelf niet toe.) Je wijziging staat dan alvast in de kalender met ◷ (wacht op Excel) en wordt
 vanzelf opgeslagen zodra het bestand weer vrij is. Laat daarvoor het kalendertabblad open. Is er toch iets misgegaan,
 dan staat elke eerdere versie in de versiegeschiedenis van het bestand op SharePoint.
 

@@ -31,7 +31,9 @@
     tijd: 0,
     weergave: 'maand',   // 'week' | 'maand' | 'periode' | 'jaar'
     datum: null,         // 'jjjj-mm-dd': de dag waar de weergave omheen staat
-    overleg: true,
+    labels: { activiteit: true, vergadering: true, student: true }, // welke labels zichtbaar zijn
+    weekend: true,       // za en zo tonen
+    gekanteld: false,    // periode: weken als kolommen
     alleenNieuw: false,
     zoek: '',
     bezig: false,        // ophalen of opslaan loopt
@@ -40,6 +42,13 @@
     bewerk: null,        // item dat in het formulier staat (null = nieuw)
   };
   let opnieuwTimer = null, toastTimer = null;
+  /* SharePoint weigert opslaan vanaf de extensiepagina: dan via een SharePoint-tabblad (lib/tabschrijf.js).
+   * Is dat één keer nodig geweest, dan meteen zo (scheelt een geweigerde poging per wijziging). */
+  let viaTabNodig = false;
+  const OPSLAAN = {
+    viaTab: async (...a) => { const r = await TabSchrijf.schrijf(...a); viaTabNodig = true; return r; },
+    viaTabEerst: () => viaTabNodig,
+  };
 
   /* ---------- datumhulpjes (UTC, als 'jjjj-mm-dd') ---------- */
   const vandaag = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -58,10 +67,15 @@
   async function start() {
     const { bron, cache, weergave, wachtrij } = await chrome.storage.local.get(['bron', 'cache', 'weergave', 'wachtrij']);
     if (weergave) {
-      staat.overleg = weergave.overleg !== false; staat.alleenNieuw = !!weergave.alleenNieuw;
+      staat.alleenNieuw = !!weergave.alleenNieuw;
       if (WEERGAVEN[weergave.weergave]) staat.weergave = weergave.weergave;
+      if (weergave.labels) for (const k of Object.keys(LABELS)) staat.labels[k] = weergave.labels[k] !== false;
+      else if (weergave.overleg === false) staat.labels.vergadering = staat.labels.student = false; // oude instelling
+      staat.weekend = weergave.weekend !== false;
+      staat.gekanteld = !!weergave.gekanteld;
     }
-    $('toonOverleg').checked = staat.overleg;
+    maakLabelKnoppen();
+    $('toonWeekend').checked = staat.weekend;
     $('alleenNieuw').checked = staat.alleenNieuw;
     leesAdres();
     koppel();
@@ -88,7 +102,9 @@
   function koppel() {
     $('vorige').onclick = () => stap(-1);
     $('volgende').onclick = () => stap(1);
-    $('vandaag').onclick = () => naar(vandaag());
+    $('vandaag').onclick = () => { teken.gescrold = true; naar(vandaag()); naarVandaagScrollen(); };
+    $('kantel').onclick = () => { staat.gekanteld = !staat.gekanteld; teken.gescrold = false; bewaarWeergave(); teken(); };
+    $('toonWeekend').onchange = e => { staat.weekend = e.target.checked; bewaarWeergave(); teken(); };
     for (const b of document.querySelectorAll('#weergaven button')) b.onclick = () => kiesWeergave(b.dataset.w);
     $('vernieuw').onclick = async () => { await vernieuw(); verwerk(); };
     $('nieuwKnop').onclick = () => {
@@ -96,7 +112,6 @@
       openFormulier(null, { datum: b && b.bevat(vandaag()) ? vandaag() : (b ? b.eersteDag : staat.datum) });
     };
     $('instellingenKnop').onclick = openInstellingen;
-    $('toonOverleg').onchange = e => { staat.overleg = e.target.checked; bewaarWeergave(); teken(); };
     $('alleenNieuw').onchange = e => { staat.alleenNieuw = e.target.checked; bewaarWeergave(); teken(); };
     $('zoek').oninput = e => { staat.zoek = e.target.value.trim().toLowerCase(); teken(); };
     $('annuleer').onclick = () => $('instellingen').close();
@@ -158,7 +173,36 @@
   }
 
   function bewaarWeergave() {
-    chrome.storage.local.set({ weergave: { overleg: staat.overleg, alleenNieuw: staat.alleenNieuw, weergave: staat.weergave } });
+    chrome.storage.local.set({ weergave: { labels: staat.labels, alleenNieuw: staat.alleenNieuw, weergave: staat.weergave, weekend: staat.weekend, gekanteld: staat.gekanteld } });
+  }
+
+  /* ---------- labels ----------
+   * De categorie volgt uit de rij in Excel: activiteiten of vaste overleggen. In de overlegrij staan teamvergaderingen,
+   * module-overleggen en studentbesprekingen; die laatste herkennen we aan "studentbespr" (gemeten in de planning). */
+  const LABELS = {
+    activiteit: { naam: 'Activiteiten', enkel: 'Activiteit' },
+    vergadering: { naam: 'Vergaderingen', enkel: 'Vergadering' },
+    student: { naam: 'Studentbesprekingen', enkel: 'Studentbespreking' },
+  };
+  const labelVan = it => it.soort !== 'overleg' ? 'activiteit' : /studentbespr/i.test(it.titel + ' ' + it.origineel) ? 'student' : 'vergadering';
+
+  function maakLabelKnoppen() {
+    const g = $('labels');
+    g.replaceChildren();
+    for (const [k, l] of Object.entries(LABELS)) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.label = k; b.className = 'labelknop ' + k;
+      b.innerHTML = '<span class="bol"></span>';
+      b.append(l.naam);
+      b.title = l.naam + ' tonen of verbergen';
+      b.setAttribute('aria-pressed', String(staat.labels[k]));
+      b.onclick = () => {
+        staat.labels[k] = !staat.labels[k];
+        b.setAttribute('aria-pressed', String(staat.labels[k]));
+        bewaarWeergave(); teken();
+      };
+      g.append(b);
+    }
   }
 
   /* ---------- weergaven ---------- */
@@ -356,7 +400,7 @@
     try {
       for (const op of open()) {
         try {
-          const uit = await Opslaan.voerUit(staat.bron, bewerkingVoor(op));
+          const uit = await Opslaan.voerUit(staat.bron, bewerkingVoor(op), OPSLAAN);
           staat.wachtrij = staat.wachtrij.filter(o => o !== op);
           if (uit.terug) {
             staat.laatste = op.soort === 'terug' ? null : { terug: uit.terug, omschrijving: op.omschrijving };
@@ -476,6 +520,8 @@
     $('maand').title = b.sub || '';
     document.body.dataset.weergave = staat.weergave;
     for (const k of document.querySelectorAll('#weergaven button')) k.setAttribute('aria-pressed', String(k.dataset.w === staat.weergave));
+    $('kantel').hidden = staat.weergave !== 'periode';
+    $('kantel').setAttribute('aria-pressed', String(staat.gekanteld));
     const kan = staat.weergave !== 'jaar';
     $('vorige').disabled = $('volgende').disabled = !kan;
     const eenheid = { week: 'week', maand: 'maand', periode: 'periode', jaar: '' }[staat.weergave];
@@ -503,66 +549,113 @@
     const standaardKleur = meestVoorkomend(p.weken.map(w => w.kleur).filter(Boolean));
     const opDag = new Map(), heleWeek = new Map();
     for (const it of zichtbareItems()) {
-      if (it.soort === 'overleg' && !staat.overleg) continue;
+      if (!staat.labels[labelVan(it)]) continue;
       if (staat.alleenNieuw && !it.nieuw) continue;
       if (it.heleWeek) { push(heleWeek, it.week, it); continue; }
       for (const d of it.datums) push(opDag, d, it);
     }
+    const dagen = staat.weekend ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4];
+    const ctx = { b, opDag, nu: vandaag() };
+    const bijzonder = w => w && w.kleur && w.kleur !== standaardKleur;
+    raster.classList.toggle('zonderweekend', !staat.weekend);
+    const gekanteld = staat.weergave === 'periode' && staat.gekanteld;
+    raster.classList.toggle('gekanteld', gekanteld);
 
-    for (const kop of ['Week', ...DAGNAMEN]) {
-      const k = document.createElement('div');
-      k.className = 'dagkop'; k.textContent = kop; k.setAttribute('role', 'columnheader');
-      raster.append(k);
-    }
-
-    const nu = vandaag();
-    const hoogte = { week: 'minmax(320px, 1fr)', maand: 'minmax(110px, 1fr)', periode: 'minmax(96px, auto)', jaar: 'minmax(72px, auto)' }[staat.weergave];
-    const sjabloon = ['auto'];
-    for (const rij of b.rijen) {
-      if (rij.kop) {
+    if (gekanteld) {
+      // Weken als kolommen (zoals in Excel), dagen als rijen. Een gat in de planning = een smalle gestreepte kolom.
+      const kolommen = b.rijen.filter(r => r.ma || r.gat);
+      raster.style.gridTemplateColumns = 'minmax(56px, 70px) ' + kolommen.map(r => r.gat ? '28px' : 'minmax(150px, 1fr)').join(' ');
+      raster.style.gridTemplateRows = 'auto ' + dagen.map(i => i >= 5 ? 'minmax(60px, auto)' : 'minmax(96px, auto)').join(' ');
+      const hoek = document.createElement('div');
+      hoek.className = 'dagkop hoek';
+      raster.append(hoek);
+      for (const r of kolommen) {
+        if (r.gat) { const g = document.createElement('div'); g.className = 'gatkolom'; g.title = r.kop; g.style.gridRow = `1 / span ${dagen.length + 1}`; raster.append(g); continue; }
+        const w = weekOp.get(r.ma);
+        raster.append(weekCel(w, r.ma, heleWeek.get(r.ma) || []));
+      }
+      for (const i of dagen) {
         const k = document.createElement('div');
-        k.className = 'tussenkop' + (rij.gat ? ' gat' : '');
-        k.textContent = rij.kop;
-        k.setAttribute('role', 'row');
+        k.className = 'dagkop rijkop'; k.textContent = DAGNAMEN[i]; k.setAttribute('role', 'rowheader');
         raster.append(k);
-        sjabloon.push('auto');
-        continue;
-      }
-      const ma = rij.ma;
-      sjabloon.push(hoogte);
-      const w = weekOp.get(ma);
-      const bijzonder = w && w.kleur && w.kleur !== standaardKleur;
-      raster.append(weekCel(w, ma, heleWeek.get(ma) || []));
-      for (let i = 0; i < 7; i++) {
-        const d = plus(ma, i);
-        const cel = document.createElement('div');
-        cel.className = 'cel dag' + (b.buiten(d) ? ' buiten' : '') + (i >= 5 ? ' weekend' : '') + (d === nu ? ' vandaag' : '');
-        cel.setAttribute('role', 'gridcell');
-        cel.dataset.datum = d;
-        if (bijzonder) cel.style.setProperty('--dagkleur', zacht(w.kleur));
-        const nr = document.createElement('span');
-        nr.className = 'dagnr';
-        // buiten de maandweergave: bij maandag en de 1e de maand erbij, anders zie je niet waar je bent
-        nr.textContent = staat.weergave !== 'maand' && (i === 0 || d.endsWith('-01')) ? DAG_KORT.format(alsDatum(d)) : String(+d.slice(8));
-        nr.title = DAG_LANG.format(alsDatum(d));
-        const kop = document.createElement('div');
-        kop.className = 'celkop';
-        kop.append(nr);
-        if (w) {
-          kop.append(plusKnop('Nieuw item op ' + DAG_LANG.format(alsDatum(d)), () => openFormulier(null, { datum: d })));
-          maakDoel(cel, { datum: d });
-          cel.ondblclick = e => { if (!e.target.closest('.item, button')) openFormulier(null, { datum: d }); };
+        for (const r of kolommen) {
+          if (r.gat) continue;
+          const w = weekOp.get(r.ma);
+          raster.append(dagCel(plus(r.ma, i), i, w, bijzonder(w), ctx));
         }
-        cel.append(kop, lijst(sorteer(opDag.get(d) || [])));
-        raster.append(cel);
       }
+    } else {
+      raster.style.gridTemplateColumns = '';
+      for (const kop of ['Week', ...dagen.map(i => DAGNAMEN[i])]) {
+        const k = document.createElement('div');
+        k.className = 'dagkop'; k.textContent = kop; k.setAttribute('role', 'columnheader');
+        raster.append(k);
+      }
+      const hoogte = { week: 'minmax(320px, 1fr)', maand: 'minmax(110px, 1fr)', periode: 'minmax(96px, auto)', jaar: 'minmax(72px, auto)' }[staat.weergave];
+      const sjabloon = ['auto'];
+      for (const rij of b.rijen) {
+        if (rij.kop) {
+          const k = document.createElement('div');
+          k.className = 'tussenkop' + (rij.gat ? ' gat' : '');
+          k.textContent = rij.kop;
+          k.setAttribute('role', 'row');
+          raster.append(k);
+          sjabloon.push('auto');
+          continue;
+        }
+        const ma = rij.ma;
+        sjabloon.push(hoogte);
+        const w = weekOp.get(ma);
+        raster.append(weekCel(w, ma, heleWeek.get(ma) || []));
+        for (const i of dagen) raster.append(dagCel(plus(ma, i), i, w, bijzonder(w), ctx));
+      }
+      raster.style.gridTemplateRows = sjabloon.join(' ');
     }
-    raster.style.gridTemplateRows = sjabloon.join(' ');
-    // naar de week van vandaag scrollen in de lange weergaven
+    // in de lange weergaven één keer naar vandaag scrollen (en altijd na de knop Vandaag)
     if ((staat.weergave === 'jaar' || staat.weergave === 'periode') && !teken.gescrold) {
-      const v = raster.querySelector('.cel.vandaag');
-      if (v) { teken.gescrold = true; raster.scrollTop = v.offsetTop - raster.querySelector('.dagkop').offsetHeight - 8; }
+      teken.gescrold = true;
+      naarVandaagScrollen();
     }
+  }
+
+  /* Scrolt het raster zo dat vandaag (of de week van vandaag, of de eerstvolgende week) in beeld is. */
+  function naarVandaagScrollen() {
+    const raster = $('raster'), nu = vandaag(), ma = maandagVan(nu);
+    const doel = raster.querySelector('.cel.vandaag')
+      || raster.querySelector(`.cel.week[data-ma="${ma}"]`)
+      || [...raster.querySelectorAll('.cel.week[data-ma]')].find(c => c.dataset.ma > ma);
+    if (!doel) { raster.scrollTop = 0; raster.scrollLeft = 0; return; }
+    const r = raster.getBoundingClientRect(), d = doel.getBoundingClientRect();
+    const kop = raster.querySelector('.dagkop');
+    const kopH = raster.classList.contains('gekanteld') ? 0 : (kop ? kop.offsetHeight : 0);
+    const kopB = raster.classList.contains('gekanteld') ? (kop ? kop.offsetWidth : 0) : 0;
+    raster.scrollTop += d.top - r.top - kopH - 8;
+    raster.scrollLeft += d.left - r.left - kopB - 8;
+    doel.classList.add('flits');
+    setTimeout(() => doel.classList.remove('flits'), 1200);
+  }
+
+  function dagCel(d, i, w, bijzonder, { b, opDag, nu }) {
+    const cel = document.createElement('div');
+    cel.className = 'cel dag' + (b.buiten(d) ? ' buiten' : '') + (i >= 5 ? ' weekend' : '') + (d === nu ? ' vandaag' : '');
+    cel.setAttribute('role', 'gridcell');
+    cel.dataset.datum = d;
+    if (bijzonder) cel.style.setProperty('--dagkleur', zacht(w.kleur));
+    const nr = document.createElement('span');
+    nr.className = 'dagnr';
+    // buiten de maandweergave: bij maandag en de 1e de maand erbij, anders zie je niet waar je bent
+    nr.textContent = staat.weergave !== 'maand' && (i === 0 || d.endsWith('-01')) ? DAG_KORT.format(alsDatum(d)) : String(+d.slice(8));
+    nr.title = DAG_LANG.format(alsDatum(d));
+    const kop = document.createElement('div');
+    kop.className = 'celkop';
+    kop.append(nr);
+    if (w) {
+      kop.append(plusKnop('Nieuw item op ' + DAG_LANG.format(alsDatum(d)), () => openFormulier(null, { datum: d })));
+      maakDoel(cel, { datum: d });
+      cel.ondblclick = e => { if (!e.target.closest('.item, button')) openFormulier(null, { datum: d }); };
+    }
+    cel.append(kop, lijst(sorteer(opDag.get(d) || [])));
+    return cel;
   }
 
   function plusKnop(label, doe) {
@@ -576,6 +669,7 @@
   function weekCel(w, ma, items) {
     const cel = document.createElement('div');
     cel.className = 'cel week';
+    cel.dataset.ma = ma;
     cel.setAttribute('role', 'rowheader');
     if (!w) {
       const nr = document.createElement('div');
@@ -620,7 +714,7 @@
   function itemKnop(it) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'item ' + it.soort + (it.nieuw ? ' nieuw' : '') + (it.heleWeek ? ' heleweek' : '') + (it.let_op.length ? ' letop' : '')
+    b.className = 'item ' + it.soort + ' label-' + labelVan(it) + (it.nieuw ? ' nieuw' : '') + (it.heleWeek ? ' heleweek' : '') + (it.let_op.length ? ' letop' : '')
       + (it.wacht ? ' wacht' : '') + (it.weg ? ' weg' : '');
     const titel = it.titel || it.origineel.trim();
     if (staat.zoek && (titel + ' ' + it.origineel).toLowerCase().includes(staat.zoek)) b.classList.add('treffer');
@@ -705,7 +799,7 @@
     const rij = (k, v) => { if (!v) return; const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; dl.append(dt, dd); };
     rij('Wanneer', it.heleWeek ? 'Hele week ' + (w ? w.nr : '') : it.datums.map(x => DAG_LANG.format(alsDatum(x))).join(', '));
     rij('Tijd', it.tijd);
-    rij('Soort', it.soort === 'overleg' ? 'Vast overleg' : 'Activiteit');
+    rij('Label', LABELS[labelVan(it)].enkel + (it.soort === 'overleg' ? ' (overlegrij)' : ''));
     rij('Week', w ? `Week ${w.nr} · ${w.periode}${w.lesweek ? ' · ' + w.lesweek : ''}` : '');
     if (!it.spook) rij('In Excel', `Cel ${it.bron.cel}, regel ${it.bron.regels.map(r => r + 1).join(' en ')}`);
     d.append(dl);

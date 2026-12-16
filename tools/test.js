@@ -303,10 +303,14 @@ async function deel2(xlsx) {
     let modus = 'goed';
     const verzoeken = [];
     let huidig = xlsx, versie = 1, uploads = 0;
+    const postVan = [];
     await ctx.route('https://voorbeeld.sharepoint.com/**', r => {
       const req = r.request(), url = req.url();
       verzoeken.push(url);
       if (modus === 'inlog') return r.fulfill({ status: 200, contentType: 'text/html', body: '<html>Aanmelden</html>' });
+      // Zoals de echte SharePoint (gemeten): POST vanaf chrome-extension:// geweigerd, vanaf SharePoint zelf goed.
+      if (req.method() === 'POST') postVan.push((req.headers().origin || '').split(':')[0]);
+      if (req.method() === 'POST' && /^chrome-extension:/.test(req.headers().origin || '')) return r.fulfill({ status: 403, body: '' });
       if (url.endsWith('/_api/contextinfo')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ FormDigestValue: 'digest' }) });
       if (url.includes('/$value') && req.method() === 'POST') {
         const h = req.headers();
@@ -317,6 +321,8 @@ async function deel2(xlsx) {
         return r.fulfill({ status: 204, body: '' });
       }
       if (url.includes('/$value')) return r.fulfill({ status: 200, contentType: 'application/octet-stream', body: huidig });
+      // een gewoon tabblad (geen Accept: json) krijgt XML, zoals de echte SharePoint
+      if (!/json/.test(req.headers().accept || '')) return r.fulfill({ status: 200, contentType: 'application/atom+xml', body: '<?xml version="1.0"?><entry xmlns="http://www.w3.org/2005/Atom"><title>Planning.xlsx</title></entry>' });
       return r.fulfill({ status: 200, contentType: 'application/json;odata=nometadata', body: JSON.stringify({ Name: 'Planning.xlsx', TimeLastModified: '2026-08-20T10:00:00Z', ETag: `"{x},${versie}"` }) });
     });
     const inExcel = async stuk => (await Planning.leesBestand(alsAb(huidig))).items.find(i => i.origineel.includes(stuk));
@@ -346,9 +352,22 @@ async function deel2(xlsx) {
     if (!sw) sw = await ctx.waitForEvent('serviceworker');
     const id = new URL(sw.url()).host;
     const page = await ctx.newPage();
+    // Alleen voor de test: een tabblad dat de extensie zelf opent, ziet Playwright pas als het er al is, zodat de
+    // nagebootste SharePoint het eerste verzoek mist. Daarom eerst leeg openen en dan pas naar SharePoint sturen.
+    await page.addInitScript(() => {
+      if (!globalThis.chrome || !chrome.tabs || !chrome.tabs.create) return;
+      const orig = chrome.tabs.create.bind(chrome.tabs);
+      chrome.tabs.create = async o => {
+        if (!/sharepoint/.test(o.url || '')) return orig(o);
+        const t = await orig({ url: 'about:blank', active: false });
+        await new Promise(r => setTimeout(r, 400));
+        await chrome.tabs.update(t.id, { url: o.url });
+        return t;
+      };
+    });
     const consoleFouten = [];
     page.on('pageerror', e => consoleFouten.push(String(e)));
-    page.on('console', m => { if (m.type() === 'error' && !/Jaarplanning RV/.test(m.text()) && !/status of 423/.test(m.text())) consoleFouten.push(m.text()); }); // 423 = nagebootst slot
+    page.on('console', m => { if (m.type() === 'error' && !/Jaarplanning RV/.test(m.text()) && !/status of (423|403)/.test(m.text())) consoleFouten.push(m.text()); }); // 423 = nagebootst slot, 403 = geweigerde POST vanaf de extensiepagina
 
     // Eerste keer: geen link -> instellingen open
     await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
@@ -366,7 +385,7 @@ async function deel2(xlsx) {
 
     gelijk('maandtitel', (await page.textContent('#maand')).trim(), 'augustus 2026');
     const opening = page.locator('.item', { hasText: 'Vliegerdag' });
-    gelijk('rood item heeft klasse nieuw', await opening.getAttribute('class'), 'item activiteit nieuw');
+    gelijk('rood item heeft klasse nieuw', await opening.getAttribute('class'), 'item activiteit label-activiteit nieuw');
     gelijk('alleen het rode stuk van het thema is rood', await page.locator('.thema .nieuw').allTextContents(), ['Ballonfeest']);
     check('week 35 in de weekkolom', await page.locator('.cel.week', { hasText: 'Week 35' }).count() === 1);
     check('ophalen met inlog-cookies van SharePoint (GetFileById)', verzoeken.some(u => u.includes("GetFileById('11111111-2222-3333-4444-555555555555')/$value")));
@@ -382,10 +401,11 @@ async function deel2(xlsx) {
     check('details dicht met Escape', await page.isHidden('#details'));
 
     // Overleggen uit, alleen nieuw
-    const voor = await page.locator('.item.overleg').count();
-    await page.click('#toonOverleg');
-    check('overleggen verbergen', voor > 0 && await page.locator('.item.overleg').count() === 0, voor);
-    await page.click('#toonOverleg');
+    const voor = await page.locator('.item.label-vergadering').count();
+    await page.click('.labelknop.vergadering');
+    check('label Vergaderingen verbergen', voor > 0 && await page.locator('.item.label-vergadering').count() === 0, voor);
+    check('activiteiten blijven staan', await page.locator('.item.label-activiteit').count() > 0);
+    await page.click('.labelknop.vergadering');
     await page.click('#alleenNieuw');
     check('alleen nieuw', await page.locator('.item:not(.nieuw)').count() === 0 && await page.locator('.item.nieuw').count() > 0);
     await page.click('#alleenNieuw');
@@ -413,6 +433,8 @@ async function deel2(xlsx) {
     check('voorbeeld zegt welke cel', (await page.textContent('#fWaar')).includes('cel B7'));
     await page.click('#bewerkForm button[type=submit]');
     await page.waitForSelector('#toast:not([hidden])');
+    check('eerst direct geprobeerd, daarna via een SharePoint-tabblad', postVan[0] === 'chrome-extension' && postVan.includes('https'), postVan);
+    check('het SharePoint-tabblad is weer dicht', !ctx.pages().some(p => p.url().includes('voorbeeld.sharepoint.com')), ctx.pages().map(p => p.url()));
     check('melding opgeslagen', (await page.textContent('#toast')).includes('Opgeslagen in Excel'), await page.textContent('#toast'));
     const taart = await inExcel('Taart eten');
     gelijk('in Excel: rood op 26-8 om 10:00', taart && [taart.bron.cel, taart.datums, taart.tijd, taart.nieuw], ['B7', ['2026-08-26'], '10:00', true]);
@@ -510,6 +532,50 @@ async function deel2(xlsx) {
     await page.waitForSelector('.item');
     gelijk('oud adres ?maand= werkt nog', (await page.textContent('#maand')).trim(), 'augustus 2026');
 
+    // ---------- labels, weekend, vandaag, kantelen ----------
+    await page.click('#nieuwKnop');
+    await page.fill('#fDatum', '2026-08-25');
+    await page.selectOption('#fSoort', 'overleg');
+    await page.fill('#fTitel', 'Studentbespreking groep A');
+    check('formulier: overleg komt in de overlegrij', (await page.textContent('#fWaar')).includes('cel B8'), await page.textContent('#fWaar'));
+    await page.click('#bewerkForm button[type=submit]');
+    await page.waitForFunction(() => /toegevoegd/.test(document.querySelector('#toast').textContent));
+    check('studentbespreking krijgt eigen label', await page.locator('.item.label-student', { hasText: 'Studentbespreking groep A' }).count() === 1);
+    await page.click('.labelknop.student');
+    check('label Studentbesprekingen verbergen', await page.locator('.item.label-student').count() === 0);
+    await page.click('.labelknop.student');
+    gelijk('labels bewaard', await page.evaluate(() => chrome.storage.local.get('weergave').then(x => x.weergave.labels).then(l => [l.activiteit, l.vergadering, l.student])), [true, true, true]);
+
+    await page.click('#instellingenKnop');
+    await page.click('#toonWeekend');
+    await page.keyboard.press('Escape');
+    check('weekend uit: 5 dagkolommen', await page.locator('.dagkop').count() === 6 && await page.locator('.cel.dag.weekend').count() === 0, await page.locator('.dagkop').count());
+    await page.click('#instellingenKnop');
+    await page.click('#toonWeekend');
+    await page.keyboard.press('Escape');
+    check('weekend weer aan', await page.locator('.cel.dag.weekend').count() > 0);
+
+    await page.click('#weergaven button[data-w="periode"]');
+    check('kantelknop alleen bij periode', await page.isVisible('#kantel'));
+    await page.click('#kantel');
+    const weekKol = await page.locator('.raster.gekanteld .cel.week').count();
+    check('gekanteld: weken als kolommen, dagen als rijen', weekKol > 1 && await page.locator('.raster.gekanteld .rijkop').count() === 7, [weekKol, await page.locator('.rijkop').count()]);
+    check('gekanteld: item staat op de juiste dag', await page.locator('.cel.dag[data-datum="2026-08-25"] .item', { hasText: 'Studentbespreking groep A' }).count() === 1);
+    gelijk('gekanteld bewaard', await page.evaluate(() => chrome.storage.local.get('weergave').then(x => x.weergave.gekanteld)), true);
+    await page.click('#kantel');
+    check('kantelen terug', await page.locator('.raster.gekanteld').count() === 0);
+    await page.click('#weergaven button[data-w="maand"]');
+    await page.click('#weergaven button[data-w="week"]');
+    check('kantelknop weg buiten periode', await page.isHidden('#kantel'));
+    await page.click('#vandaag');
+    check('Vandaag gaat naar de week van vandaag', await page.evaluate(() => {
+      const d = new Date(); const s = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return !!document.querySelector(`.cel.dag[data-datum="${s}"]`);
+    }));
+    await page.click('#weergaven button[data-w="maand"]');
+    await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
+    await page.waitForSelector('.item');
+
     // ---------- bijwerken vanaf GitHub ----------
     await page.evaluate(() => chrome.storage.local.remove('update'));
     await page.click('#instellingenKnop');
@@ -560,6 +626,10 @@ async function deel2(xlsx) {
         await page.click(`#weergaven button[data-w="${w}"]`);
         await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, `weergave-${w}.png`) });
       }
+      await page.click('#weergaven button[data-w="periode"]');
+      await page.click('#kantel');
+      await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'weergave-gekanteld.png') });
+      await page.click('#kantel');
       await page.click('#weergaven button[data-w="maand"]');
       await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
       await page.waitForSelector('.item');

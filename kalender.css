@@ -108,6 +108,35 @@ body[data-weergave="periode"] .items, body[data-weergave="jaar"] .items { overfl
 body[data-weergave="jaar"] .item { font-size: 11px; padding: 1px 4px; -webkit-line-clamp: 1; }
 body[data-weergave="jaar"] .cel { padding: 3px 4px 4px; }
 
+/* ---------- labels ---------- */
+:root { --l-activiteit: #0f6cbd; --l-vergadering: #8a94a0; --l-student: #8a3ffc; }
+.labels { display: inline-flex; gap: 4px; }
+.labelknop {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; font: inherit; font-size: 12px; cursor: pointer;
+  border: 1px solid var(--lijn); border-radius: 13px; background: #fff; color: inherit;
+}
+.labelknop .bol { width: 9px; height: 9px; border-radius: 5px; background: var(--lk); }
+.labelknop.activiteit { --lk: var(--l-activiteit); }
+.labelknop.vergadering { --lk: var(--l-vergadering); }
+.labelknop.student { --lk: var(--l-student); }
+.labelknop[aria-pressed="false"] { color: var(--zacht); text-decoration: line-through; background: var(--vlak); }
+.labelknop[aria-pressed="false"] .bol { background: transparent; border: 1px solid var(--lk); }
+.item.label-student:not(.nieuw) { background: rgba(138, 63, 252, .09); border-left-color: var(--l-student); color: #5b21b6; }
+.item.label-student:not(.nieuw):hover { background: rgba(138, 63, 252, .17); }
+
+/* ---------- weekend uit, kantelen, vandaag ---------- */
+.raster.zonderweekend { grid-template-columns: minmax(150px, 190px) repeat(5, minmax(0, 1fr)); }
+.raster.gekanteld { align-content: start; }
+.raster.gekanteld .cel.week { border-left: 1px solid var(--lijn); border-top: 0; position: sticky; top: 0; z-index: 2; }
+.raster.gekanteld .rijkop { position: sticky; left: 0; z-index: 1; border-left: 0; border-top: 1px solid var(--lijn); display: flex; align-items: flex-start; }
+.raster.gekanteld .hoek { position: sticky; left: 0; top: 0; z-index: 3; }
+.gatkolom { border-left: 1px solid var(--lijn); background: repeating-linear-gradient(-45deg, #f6f8fa 0 6px, #eef1f4 6px 12px); }
+.cel.flits { animation: flits 1.2s ease-out; }
+@keyframes flits { 0%, 40% { box-shadow: inset 0 0 0 3px var(--vandaag); } 100% { box-shadow: inset 0 0 0 0 transparent; } }
+#kantel[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+#weergaveInstellingen { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--lijn); font-size: 13px; }
+#weergaveInstellingen h2 { margin-bottom: 4px; font-size: 14px; }
+
 /* ---------- items ---------- */
 .items { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .item {
