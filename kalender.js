@@ -3,7 +3,7 @@
  * Opslag (alleen op deze computer):
  *  - chrome.storage.local `bron`     { link }             : link naar het Excel-bestand, opgeschoond (site + bestands-ID)
  *  - chrome.storage.local `cache`    { link, tijd, meta, data } : laatst opgehaalde planning, zodat de kalender meteen iets toont
- *  - chrome.storage.local `weergave` { overleg, alleenNieuw }
+ *  - chrome.storage.local `weergave` { labels, alleenNieuw, weergave, weekend, gekanteld }
  *  - chrome.storage.local `wachtrij` [ bewerking ]        : wijzigingen die nog naar Excel moeten
  * Namen uit de planning blijven op deze computer; er gaat niets naar een andere plek dan SharePoint.
  *
@@ -76,7 +76,7 @@
     }
     maakLabelKnoppen();
     $('toonWeekend').checked = staat.weekend;
-    $('alleenNieuw').checked = staat.alleenNieuw;
+    $('alleenNieuw').setAttribute('aria-pressed', String(staat.alleenNieuw));
     leesAdres();
     koppel();
 
@@ -112,11 +112,12 @@
       openFormulier(null, { datum: b && b.bevat(vandaag()) ? vandaag() : (b ? b.eersteDag : staat.datum) });
     };
     $('instellingenKnop').onclick = openInstellingen;
-    $('alleenNieuw').onchange = e => { staat.alleenNieuw = e.target.checked; bewaarWeergave(); teken(); };
+    $('alleenNieuw').onclick = e => { staat.alleenNieuw = !staat.alleenNieuw; e.currentTarget.setAttribute('aria-pressed', String(staat.alleenNieuw)); bewaarWeergave(); teken(); };
     $('zoek').oninput = e => { staat.zoek = e.target.value.trim().toLowerCase(); teken(); };
     $('annuleer').onclick = () => $('instellingen').close();
     $('instellingenForm').onsubmit = slaInstellingenOp;
     koppelFormulier();
+    $('wachtrijKnop').onclick = e => { e.stopPropagation(); wisselWachtrij(); };
     document.addEventListener('keydown', e => {
       // niet tijdens typen (zoeken, formulieren); wel na een klik op een vinkje
       if (e.target.closest('input[type=search], input[type=url], input[type=text], input[type=date], select, dialog, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -125,10 +126,11 @@
       else if (e.key === 't' || e.key === 'T') $('vandaag').click();
       else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); $('nieuwKnop').click(); }
       else if (TOETS[e.key.toLowerCase()]) kiesWeergave(TOETS[e.key.toLowerCase()]);
-      else if (e.key === 'Escape') sluitDetails();
+      else if (e.key === 'Escape') { sluitDetails(); wisselWachtrij(false); }
     });
     document.addEventListener('click', e => {
       if (!$('details').hidden && !e.target.closest('#details, .item')) sluitDetails();
+      if (rijOpen && !e.target.closest('#wachtrij')) wisselWachtrij(false);
     });
     document.addEventListener('visibilitychange', async () => {
       if (document.visibilityState !== 'visible' || !staat.bron) return;
@@ -193,7 +195,7 @@
       const b = document.createElement('button');
       b.type = 'button'; b.dataset.label = k; b.className = 'labelknop ' + k;
       b.innerHTML = '<span class="bol"></span>';
-      b.append(l.naam);
+      const n = document.createElement('span'); n.className = 'naam'; n.textContent = l.naam; b.append(n);
       b.title = l.naam + ' tonen of verbergen';
       b.setAttribute('aria-pressed', String(staat.labels[k]));
       b.onclick = () => {
@@ -326,11 +328,13 @@
 
   function zetStatus(tekst) {
     const s = $('status');
+    // de tekst staat (klein) naast de knop; de volledige uitleg in de tooltip van de vernieuwknop
+    queueMicrotask(() => { $('vernieuw').title = 'Opnieuw ophalen uit Excel' + (s.textContent ? ' · ' + s.textContent : '') + (s.title ? '\n' + s.title : ''); });
     if (tekst) { s.textContent = tekst; return; }
     if (!staat.tijd) { s.textContent = ''; return; }
-    s.textContent = 'Opgehaald ' + wanneer(staat.tijd);
+    s.textContent = wanneer(staat.tijd).replace(/^vandaag /, ''); // kort; 'Opgehaald …' staat in de tooltip
     const gewijzigd = staat.meta && staat.meta.TimeLastModified ? new Date(staat.meta.TimeLastModified) : null;
-    s.title = gewijzigd ? 'Excel laatst gewijzigd: ' + DAG_KORT.format(gewijzigd) + ' ' + TIJD.format(gewijzigd) : '';
+    s.title = 'Opgehaald ' + wanneer(staat.tijd) + (gewijzigd ? '\nExcel laatst gewijzigd: ' + DAG_KORT.format(gewijzigd) + ' ' + TIJD.format(gewijzigd) : '');
   }
 
   function melding(tekst, soort, code, actie) {
@@ -445,31 +449,44 @@
     zetInRij({ soort: 'terug', terug, omschrijving });
   }
 
+  /* Wachtrij: een rond knopje rechtsonder met een teller (springt niets in de kalender), met een lijstje dat uitklapt.
+   * Blauw en draaiend = bezig met opslaan, oranje = wacht (bestand open in Excel), rood = er is iets mislukt. */
+  let rijOpen = false;
   function tekenWachtrij() {
-    const balk = $('wachtrij');
+    const doos = $('wachtrij'), knop = $('wachtrijKnop'), lijstEl = $('wachtrijLijst');
     const rij = staat.wachtrij;
-    if (!rij.length) { balk.hidden = true; return; }
-    balk.hidden = false;
-    balk.replaceChildren();
+    if (!rij.length) { doos.hidden = true; rijOpen = false; return; }
+    doos.hidden = false;
     const open = rij.filter(o => o.status !== 'mislukt'), mis = rij.filter(o => o.status === 'mislukt');
+    const slot = open.find(o => o.status === 'slot');
+    const toestand = mis.length ? 'mislukt' : slot ? 'slot' : 'bezig';
+    knop.className = 'wachtrijknop ' + toestand + (toestand === 'bezig' && staat.bezig ? ' draait' : '');
+    $('wachtrijTeller').textContent = String(rij.length);
+    const kopTekst = open.length
+      ? `${open.length} ${open.length === 1 ? 'wijziging wacht' : 'wijzigingen wachten'} op Excel. ` + (slot ? slot.fout : 'Bezig met opslaan…')
+      : '';
+    const misTekst = mis.length ? `${mis.length} ${mis.length === 1 ? 'wijziging kon' : 'wijzigingen konden'} niet worden opgeslagen.` : '';
+    knop.title = [kopTekst, misTekst].filter(Boolean).join(' ');
+    knop.setAttribute('aria-expanded', String(rijOpen));
+    lijstEl.hidden = !rijOpen;
+    lijstEl.replaceChildren();
     const kop = document.createElement('div');
     kop.className = 'wachtrij-kop';
-    const slot = open.find(o => o.status === 'slot');
-    kop.textContent = open.length
-      ? `${open.length} ${open.length === 1 ? 'wijziging wacht' : 'wijzigingen wachten'} op Excel. ` + (slot ? slot.fout : 'Bezig met opslaan…')
-      : `${mis.length} ${mis.length === 1 ? 'wijziging kon' : 'wijzigingen konden'} niet worden opgeslagen.`;
+    kop.textContent = [kopTekst, misTekst].filter(Boolean).join(' ');
     if (open.length && slot) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'knop klein'; b.textContent = 'Nu proberen';
       b.onclick = () => verwerk();
       kop.append(b);
     }
-    balk.append(kop);
+    lijstEl.append(kop);
     const ul = document.createElement('ul');
     for (const op of rij) {
       const li = document.createElement('li');
       li.className = op.status;
-      li.textContent = op.omschrijving + (op.status === 'mislukt' ? ' — ' + op.fout : '');
+      const t = document.createElement('span');
+      t.textContent = op.omschrijving + (op.status === 'mislukt' ? ' — ' + op.fout : '');
+      li.append(t);
       if (op.status !== 'wacht' || !staat.bezig) {
         const weg = document.createElement('button');
         weg.type = 'button'; weg.className = 'knop klein'; weg.textContent = 'Weggooien';
@@ -479,8 +496,9 @@
       }
       ul.append(li);
     }
-    balk.append(ul);
+    lijstEl.append(ul);
   }
+  function wisselWachtrij(open = !rijOpen) { rijOpen = open; tekenWachtrij(); }
 
   /* Wat de kalender toont: de planning plus de wijzigingen die nog in de wachtrij staan. */
   function zichtbareItems() {

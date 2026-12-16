@@ -25,30 +25,30 @@ button, input { font: inherit; color: inherit; }
 /* ---------- kop ---------- */
 .kop {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 10px 16px; border-bottom: 1px solid var(--lijn); flex-wrap: wrap;
+  padding: 6px 12px; border-bottom: 1px solid var(--lijn); flex-wrap: wrap; row-gap: 6px;
 }
-.kop-links, .kop-rechts, .nav { display: flex; align-items: center; gap: 8px; }
-.kop-links { gap: 20px; }
-h1 { font-size: 15px; margin: 0; font-weight: 600; white-space: nowrap; }
-.nav h2 { font-size: 18px; font-weight: 600; margin: 0 0 0 6px; min-width: 170px; }
+.kop-links, .kop-rechts, .nav { display: flex; align-items: center; gap: 6px; }
+.kop-links { gap: 12px; }
+h1 { font-size: 14px; margin: 0; font-weight: 600; white-space: nowrap; }
+.nav h2 { font-size: 15px; font-weight: 600; margin: 0 0 0 4px; white-space: nowrap; }
 .nav h2::first-letter { text-transform: uppercase; }
 .knop {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 30px; padding: 0 12px; border: 1px solid var(--lijn); border-radius: var(--rond);
+  height: 28px; padding: 0 10px; border: 1px solid var(--lijn); border-radius: var(--rond);
   background: #fff; color: inherit; cursor: pointer; text-decoration: none; white-space: nowrap;
 }
 .knop:hover { background: var(--vlak); }
 .knop:focus-visible, input:focus-visible, .item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.knop.icoon { width: 30px; padding: 0; }
-.knop svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.knop.icoon { width: 28px; padding: 0; }
+.knop svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .knop.hoofd { background: var(--accent); border-color: var(--accent); color: #fff; }
 .knop.hoofd:hover { background: #115ea3; }
 .knop[aria-disabled="true"] { opacity: .5; pointer-events: none; }
 .draait svg { animation: draai 1s linear infinite; }
 @keyframes draai { to { transform: rotate(360deg); } }
 .schakel { display: inline-flex; align-items: center; gap: 4px; color: var(--zacht); white-space: nowrap; cursor: pointer; }
-#zoek { height: 30px; width: 170px; padding: 0 10px; border: 1px solid var(--lijn); border-radius: var(--rond); }
-.status { color: var(--zacht); font-size: 12px; white-space: nowrap; }
+#zoek { height: 28px; width: 130px; padding: 0 8px; border: 1px solid var(--lijn); border-radius: var(--rond); }
+.status { color: var(--zacht); font-size: 11px; white-space: nowrap; }
 
 .melding { margin: 10px 16px 0; padding: 10px 12px; border-radius: var(--rond); background: #fff4ce; border: 1px solid #f2d675; }
 .melding.fout { background: #fde7e9; border-color: #f1b5b9; }
@@ -87,9 +87,9 @@ main { flex: 1; min-height: 0; padding: 10px 16px 16px; display: flex; flex-dire
 .thema { white-space: pre-line; }
 
 /* ---------- weergaven ---------- */
-.weergaven { display: inline-flex; border: 1px solid var(--lijn); border-radius: var(--rond); overflow: hidden; height: 30px; }
+.weergaven { display: inline-flex; border: 1px solid var(--lijn); border-radius: var(--rond); overflow: hidden; height: 28px; }
 .weergaven button {
-  border: 0; border-left: 1px solid var(--lijn); background: #fff; padding: 0 10px; font: inherit; font-size: 13px; cursor: pointer; color: inherit;
+  border: 0; border-left: 1px solid var(--lijn); background: #fff; padding: 0 8px; font: inherit; font-size: 12px; cursor: pointer; color: inherit;
 }
 .weergaven button:first-child { border-left: 0; }
 .weergaven button:hover { background: var(--vlak); }
@@ -112,7 +112,7 @@ body[data-weergave="jaar"] .cel { padding: 3px 4px 4px; }
 :root { --l-activiteit: #0f6cbd; --l-vergadering: #8a94a0; --l-student: #8a3ffc; }
 .labels { display: inline-flex; gap: 4px; }
 .labelknop {
-  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; font: inherit; font-size: 12px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; font: inherit; font-size: 12px; cursor: pointer;
   border: 1px solid var(--lijn); border-radius: 13px; background: #fff; color: inherit;
 }
 .labelknop .bol { width: 9px; height: 9px; border-radius: 5px; background: var(--lk); }
@@ -123,6 +123,24 @@ body[data-weergave="jaar"] .cel { padding: 3px 4px 4px; }
 .labelknop[aria-pressed="false"] .bol { background: transparent; border: 1px solid var(--lk); }
 .item.label-student:not(.nieuw) { background: rgba(138, 63, 252, .09); border-left-color: var(--l-student); color: #5b21b6; }
 .item.label-student:not(.nieuw):hover { background: rgba(138, 63, 252, .17); }
+
+/* Nieuw is een filter in labelstijl: ingedrukt = alleen nieuwe (rode) items */
+.labelknop.nieuwfilter { --lk: var(--nieuw); }
+.labelknop.nieuwfilter[aria-pressed="false"] { color: inherit; text-decoration: none; background: #fff; }
+.labelknop.nieuwfilter[aria-pressed="false"] .bol { background: transparent; border: 1px solid var(--lk); }
+.labelknop.nieuwfilter[aria-pressed="true"] { background: #fde7e9; border-color: #f1b5b9; color: var(--nieuw); }
+.labelknop.nieuwfilter[aria-pressed="true"] .bol { background: var(--lk); border: 0; }
+.labelknop .naam { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* weinig ruimte: labelnamen afkappen (volledige naam in de tooltip), tijd van ophalen weg */
+@media (max-width: 1380px) {
+  .labelknop .naam { max-width: 9ch; }
+  .status { display: none; }
+}
+@media (max-width: 1150px) {
+  .labelknop .naam { display: none; }
+  .labelknop { padding: 0 7px; }
+  #zoek { width: 100px; }
+}
 
 /* ---------- weekend uit, kantelen, vandaag ---------- */
 .raster.zonderweekend { grid-template-columns: minmax(150px, 190px) repeat(5, minmax(0, 1fr)); }
@@ -209,12 +227,28 @@ body.slepen .cel { transition: background .1s; }
 .detailknoppen { display: flex; gap: 6px; flex-wrap: wrap; }
 .zacht { color: var(--zacht); font-weight: 400; }
 
-.wachtrij { margin: 10px 16px 0; padding: 8px 12px; border-radius: var(--rond); background: #eef4fb; border: 1px solid #c7dcf0; font-size: 12px; }
+/* wachtrij: rond knopje rechtsonder met teller en uitklaplijst */
+.wachtrij { position: fixed; right: 18px; bottom: 18px; z-index: 25; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.wachtrijknop {
+  position: relative; width: 44px; height: 44px; border-radius: 22px; border: 0; cursor: pointer; color: #fff;
+  background: var(--accent); box-shadow: 0 4px 14px rgba(0, 0, 0, .22); display: flex; align-items: center; justify-content: center;
+}
+.wachtrijknop svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.wachtrijknop.slot { background: #d97a06; }
+.wachtrijknop.mislukt { background: var(--nieuw); }
+.wachtrijknop .teller {
+  position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: #fff; color: var(--tekst); font-size: 11px; font-weight: 700; line-height: 20px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+}
+.verborgen-tekst { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.wachtrijlijst {
+  width: 360px; max-width: calc(100vw - 36px); max-height: 50vh; overflow: auto; padding: 10px 12px; font-size: 12px;
+  background: #fff; border: 1px solid var(--lijn); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18);
+}
 .wachtrij-kop { font-weight: 600; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
-.wachtrij ul { margin: 6px 0 0; padding-left: 18px; }
-.wachtrij li { margin: 2px 0; }
-.wachtrij li.mislukt { color: var(--nieuw); }
-.wachtrij li .knop { margin-left: 8px; }
+.wachtrijlijst ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.wachtrijlijst li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; border-top: 1px solid var(--vlak); }
+.wachtrijlijst li.mislukt { color: var(--nieuw); }
 
 .toast {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20;
@@ -251,6 +285,6 @@ label.vink { display: inline-flex; align-items: center; gap: 6px; font-weight: 4
 }
 
 @media print {
-  .kop-rechts, .melding, .wachtrij, .plus, #nieuwKnop { display: none; }
+  .kop-rechts, .melding, .wachtrij, .plus, #nieuwKnop, .toast { display: none !important; }
   .raster { border-radius: 0; }
 }

@@ -468,7 +468,12 @@ async function deel2(xlsx) {
     check('wachtend item in de kalender', await page.locator('.cel.dag[data-datum="2026-08-27"] .item.wacht', { hasText: 'Picknick' }).count() === 1);
     check('wachtrij bewaard', (await page.evaluate(() => chrome.storage.local.get('wachtrij').then(x => x.wachtrij.length))) === 1);
     modus = 'goed';
-    await page.click('#wachtrij button:has-text("Nu proberen")');
+    check('wachtrij: knopje in de hoek, oranje, teller 1', await page.isVisible('#wachtrijKnop.slot') && (await page.textContent('#wachtrijTeller')) === '1');
+    check('wachtrij: lijstje dicht, kalender springt niet', await page.isHidden('#wachtrijLijst'));
+    await page.click('#wachtrijKnop');
+    check('wachtrij: lijstje klapt uit', await page.isVisible('#wachtrijLijst') && (await page.textContent('#wachtrijLijst')).includes('Picknick'));
+    if (process.env.SCHERMAFDRUK) await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'wachtrij-open.png') });
+    await page.click('#wachtrijLijst button:has-text("Nu proberen")');
     await page.waitForSelector('#wachtrij', { state: 'hidden' });
     check('na het slot opgeslagen', !!(await inExcel('Picknick')));
 
@@ -622,6 +627,11 @@ async function deel2(xlsx) {
       await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
       await page.waitForSelector('.item');
       await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'kalender-test.png') });
+      for (const b of [1280, 1024]) {
+        await page.setViewportSize({ width: b, height: 700 });
+        await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, `kop-${b}.png`), clip: { x: 0, y: 0, width: b, height: 120 } });
+      }
+      await page.setViewportSize({ width: 1500, height: 940 });
       for (const w of ['week', 'periode', 'jaar']) {
         await page.click(`#weergaven button[data-w="${w}"]`);
         await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, `weergave-${w}.png`) });

@@ -68,7 +68,9 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
 - **Labels** volgen de rij in Excel: activiteitenrij = Activiteit, overlegrij = Vergadering, en in de overlegrij met
   "studentbespr" = Studentbespreking (gemeten: in de overlegrij staan teamvergaderingen, module-overleg, evaluaties en
   studentbesprekingen, geschreven als "studentbespr…" of voluit). Knopjes in de kop om labels te verbergen
-  (`weergave.labels`; vervangt het oude vinkje Overleggen). Kolom A is leeg; er zijn geen andere inhoudsrijen.
+  (`weergave.labels`; vervangt het oude vinkje Overleggen). "Nieuw" is een filterknop in dezelfde stijl (alleen
+  rode items). Kop is één regel: titel verborgen, Kantelen/Open in Excel als icoon; labelnamen worden afgekapt onder
+  1380px en alleen bolletjes onder 1150px. Kolom A is leeg; er zijn geen andere inhoudsrijen.
 - Instelling **weekend tonen** (`weergave.weekend`). **Kantelen** in de periodeweergave (`weergave.gekanteld`): weken als
   kolommen en dagen als rijen, zoals in Excel. **Vandaag** scrolt naar vandaag (of de eerstvolgende week in de planning)
   en laat die cel even oplichten.
@@ -88,7 +90,8 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   de regel in Excel komt en in welke cel. Nieuw en gewijzigd = standaard rood (afspraak gebruiker), uitvinken mag.
   Alles gaat via de **wachtrij** (`chrome.storage.local.wachtrij`, overleeft sluiten): meteen getoond als "wacht op
   Excel" (◷), daarna één voor één opgeslagen. VERGRENDELD/CONFLICT/NETWERK/SERVER/INLOG = elke minuut opnieuw (en bij
-  terugkomen op het tabblad, knop "Nu proberen"); andere fouten = "mislukt" met reden en Weggooien. Melding onderaan
+  terugkomen op het tabblad, knop "Nu proberen"); andere fouten = "mislukt" met reden en Weggooien. Wachtrij = rond knopje rechtsonder met teller (blauw bezig, oranje
+  wacht op slot, rood mislukt) en een uitklaplijst; springt niets in de kalender. Melding onderaan
   met "Ongedaan maken" voor de laatste wijziging (gaat ook via de wachtrij). Waarschuwing bij sluiten als er nog iets wacht.
 
 ## Gemeten (2026-12-16)
