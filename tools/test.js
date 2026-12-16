@@ -406,9 +406,20 @@ async function deel2(xlsx) {
     check('label Vergaderingen verbergen', voor > 0 && await page.locator('.item.label-vergadering').count() === 0, voor);
     check('activiteiten blijven staan', await page.locator('.item.label-activiteit').count() > 0);
     await page.click('.labelknop.vergadering');
-    await page.click('#alleenNieuw');
-    check('alleen nieuw', await page.locator('.item:not(.nieuw)').count() === 0 && await page.locator('.item.nieuw').count() > 0);
-    await page.click('#alleenNieuw');
+    const alle = await page.locator('.item').count();
+    check('Nieuw staat aan zoals de andere labels', (await page.getAttribute('.labelknop.nieuw', 'aria-pressed')) === 'true');
+    await page.click('.labelknop.nieuw');
+    check('Nieuw uit: rode items weg, rest blijft', await page.locator('.item.nieuw').count() === 0 && await page.locator('.item').count() > 0);
+    await page.click('.labelknop.nieuw');
+    await page.click('.labelknop.nieuw', { modifiers: ['Control'] });
+    check('Ctrl+klik Nieuw: alleen nieuwe items', await page.locator('.item:not(.nieuw)').count() === 0 && await page.locator('.item.nieuw').count() > 0);
+    check('Ctrl+klik: knop toont "alleen"', await page.locator('.labelknop.nieuw.alleen').count() === 1);
+    await page.click('.labelknop.nieuw', { modifiers: ['Control'] });
+    gelijk('nog een Ctrl+klik: alles weer zichtbaar', await page.locator('.item').count(), alle);
+    await page.click('.labelknop.activiteit', { modifiers: ['Control'] });
+    check('Ctrl+klik Activiteiten: alleen activiteiten', await page.locator('.item:not(.label-activiteit)').count() === 0 && await page.locator('.item').count() > 0);
+    await page.click('.labelknop.activiteit', { modifiers: ['Control'] });
+    gelijk('en weer alles', await page.locator('.item').count(), alle);
 
     // Volgende maand met de pijltjestoets; zoeken
     await page.keyboard.press('ArrowRight');

@@ -3,7 +3,7 @@
  * Opslag (alleen op deze computer):
  *  - chrome.storage.local `bron`     { link }             : link naar het Excel-bestand, opgeschoond (site + bestands-ID)
  *  - chrome.storage.local `cache`    { link, tijd, meta, data } : laatst opgehaalde planning, zodat de kalender meteen iets toont
- *  - chrome.storage.local `weergave` { labels, alleenNieuw, weergave, weekend, gekanteld }
+ *  - chrome.storage.local `weergave` { labels, toon, weergave, weekend, gekanteld }
  *  - chrome.storage.local `wachtrij` [ bewerking ]        : wijzigingen die nog naar Excel moeten
  * Namen uit de planning blijven op deze computer; er gaat niets naar een andere plek dan SharePoint.
  *
@@ -34,7 +34,7 @@
     labels: { activiteit: true, vergadering: true, student: true }, // welke labels zichtbaar zijn
     weekend: true,       // za en zo tonen
     gekanteld: false,    // periode: weken als kolommen
-    alleenNieuw: false,
+    toon: { nieuw: true, gewoon: true }, // rode (nieuwe) en zwarte items tonen; alleen nieuw = gewoon uit
     zoek: '',
     bezig: false,        // ophalen of opslaan loopt
     wachtrij: [],        // [{ id, soort, v?, item?, rood?, terug?, omschrijving, status: 'wacht'|'slot'|'mislukt', fout? }]
@@ -67,7 +67,8 @@
   async function start() {
     const { bron, cache, weergave, wachtrij } = await chrome.storage.local.get(['bron', 'cache', 'weergave', 'wachtrij']);
     if (weergave) {
-      staat.alleenNieuw = !!weergave.alleenNieuw;
+      if (weergave.toon) staat.toon = { nieuw: weergave.toon.nieuw !== false, gewoon: weergave.toon.gewoon !== false };
+      else if (weergave.alleenNieuw) staat.toon.gewoon = false; // oude instelling
       if (WEERGAVEN[weergave.weergave]) staat.weergave = weergave.weergave;
       if (weergave.labels) for (const k of Object.keys(LABELS)) staat.labels[k] = weergave.labels[k] !== false;
       else if (weergave.overleg === false) staat.labels.vergadering = staat.labels.student = false; // oude instelling
@@ -76,7 +77,6 @@
     }
     maakLabelKnoppen();
     $('toonWeekend').checked = staat.weekend;
-    $('alleenNieuw').setAttribute('aria-pressed', String(staat.alleenNieuw));
     leesAdres();
     koppel();
 
@@ -112,7 +112,6 @@
       openFormulier(null, { datum: b && b.bevat(vandaag()) ? vandaag() : (b ? b.eersteDag : staat.datum) });
     };
     $('instellingenKnop').onclick = openInstellingen;
-    $('alleenNieuw').onclick = e => { staat.alleenNieuw = !staat.alleenNieuw; e.currentTarget.setAttribute('aria-pressed', String(staat.alleenNieuw)); bewaarWeergave(); teken(); };
     $('zoek').oninput = e => { staat.zoek = e.target.value.trim().toLowerCase(); teken(); };
     $('annuleer').onclick = () => $('instellingen').close();
     $('instellingenForm').onsubmit = slaInstellingenOp;
@@ -175,7 +174,7 @@
   }
 
   function bewaarWeergave() {
-    chrome.storage.local.set({ weergave: { labels: staat.labels, alleenNieuw: staat.alleenNieuw, weergave: staat.weergave, weekend: staat.weekend, gekanteld: staat.gekanteld } });
+    chrome.storage.local.set({ weergave: { labels: staat.labels, toon: staat.toon, weergave: staat.weergave, weekend: staat.weekend, gekanteld: staat.gekanteld } });
   }
 
   /* ---------- labels ----------
@@ -188,24 +187,53 @@
   };
   const labelVan = it => it.soort !== 'overleg' ? 'activiteit' : /studentbespr/i.test(it.titel + ' ' + it.origineel) ? 'student' : 'vergadering';
 
+  /* Labelknopjes: allemaal hetzelfde. Klik = tonen/verbergen. Ctrl+klik = alleen dit label (nog een keer = alles).
+   * Nieuw werkt dwars op de andere labels: uit = rode items verbergen; Ctrl+klik = alleen rode items. */
   function maakLabelKnoppen() {
     const g = $('labels');
     g.replaceChildren();
-    for (const [k, l] of Object.entries(LABELS)) {
+    const knoppen = [...Object.entries(LABELS).map(([k, l]) => [k, l.naam]), ['nieuw', 'Nieuw']];
+    for (const [k, naam] of knoppen) {
       const b = document.createElement('button');
-      b.type = 'button'; b.dataset.label = k; b.className = 'labelknop ' + k;
+      b.type = 'button'; b.dataset.label = k; b.className = 'labelknop ' + k + (k === 'nieuw' ? ' nieuwfilter' : '');
       b.innerHTML = '<span class="bol"></span>';
-      const n = document.createElement('span'); n.className = 'naam'; n.textContent = l.naam; b.append(n);
-      b.title = l.naam + ' tonen of verbergen';
-      b.setAttribute('aria-pressed', String(staat.labels[k]));
-      b.onclick = () => {
-        staat.labels[k] = !staat.labels[k];
-        b.setAttribute('aria-pressed', String(staat.labels[k]));
-        bewaarWeergave(); teken();
+      const n = document.createElement('span'); n.className = 'naam'; n.textContent = naam; b.append(n);
+      b.onclick = e => {
+        if (e.ctrlKey || e.metaKey) alleenLabel(k);
+        else if (k === 'nieuw') { staat.toon.nieuw = !staat.toon.nieuw; if (!staat.toon.nieuw) staat.toon.gewoon = true; }
+        else staat.labels[k] = !staat.labels[k];
+        zetLabelKnoppen(); bewaarWeergave(); teken();
       };
       g.append(b);
     }
+    zetLabelKnoppen();
   }
+
+  function alleenLabel(k) {
+    const cats = Object.keys(LABELS);
+    const allesAan = () => { for (const c of cats) staat.labels[c] = true; staat.toon = { nieuw: true, gewoon: true }; };
+    if (k === 'nieuw') {
+      const alAlleen = !staat.toon.gewoon && staat.toon.nieuw && cats.every(c => staat.labels[c]);
+      allesAan();
+      if (!alAlleen) staat.toon.gewoon = false;
+    } else {
+      const alAlleen = cats.every(c => staat.labels[c] === (c === k)) && staat.toon.nieuw && staat.toon.gewoon;
+      allesAan();
+      if (!alAlleen) for (const c of cats) staat.labels[c] = c === k;
+    }
+  }
+
+  function zetLabelKnoppen() {
+    for (const b of document.querySelectorAll('#labels .labelknop')) {
+      const k = b.dataset.label, naam = b.textContent;
+      const aan = k === 'nieuw' ? staat.toon.nieuw : staat.labels[k];
+      const alleen = k === 'nieuw' ? !staat.toon.gewoon : Object.keys(LABELS).every(c => staat.labels[c] === (c === k));
+      b.setAttribute('aria-pressed', String(aan));
+      b.classList.toggle('alleen', aan && alleen);
+      b.title = (aan && alleen ? 'Alleen ' + naam.toLowerCase() + ' · ' : '') + 'Klik: tonen of verbergen · Ctrl+klik: alleen ' + naam.toLowerCase();
+    }
+  }
+
 
   /* ---------- weergaven ---------- */
   const WEERGAVEN = { week: 'Week', maand: 'Maand', periode: 'Periode', jaar: 'Schooljaar' };
@@ -568,7 +596,7 @@
     const opDag = new Map(), heleWeek = new Map();
     for (const it of zichtbareItems()) {
       if (!staat.labels[labelVan(it)]) continue;
-      if (staat.alleenNieuw && !it.nieuw) continue;
+      if (!(it.nieuw ? staat.toon.nieuw : staat.toon.gewoon)) continue;
       if (it.heleWeek) { push(heleWeek, it.week, it); continue; }
       for (const d of it.datums) push(opDag, d, it);
     }

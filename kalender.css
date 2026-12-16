@@ -124,12 +124,9 @@ body[data-weergave="jaar"] .cel { padding: 3px 4px 4px; }
 .item.label-student:not(.nieuw) { background: rgba(138, 63, 252, .09); border-left-color: var(--l-student); color: #5b21b6; }
 .item.label-student:not(.nieuw):hover { background: rgba(138, 63, 252, .17); }
 
-/* Nieuw is een filter in labelstijl: ingedrukt = alleen nieuwe (rode) items */
-.labelknop.nieuwfilter { --lk: var(--nieuw); }
-.labelknop.nieuwfilter[aria-pressed="false"] { color: inherit; text-decoration: none; background: #fff; }
-.labelknop.nieuwfilter[aria-pressed="false"] .bol { background: transparent; border: 1px solid var(--lk); }
-.labelknop.nieuwfilter[aria-pressed="true"] { background: #fde7e9; border-color: #f1b5b9; color: var(--nieuw); }
-.labelknop.nieuwfilter[aria-pressed="true"] .bol { background: var(--lk); border: 0; }
+/* Nieuw is een label zoals de rest (rood bolletje). "alleen" = Ctrl+klik: alleen dit label */
+.labelknop.nieuw { --lk: var(--nieuw); }
+.labelknop.alleen { border-color: var(--lk); box-shadow: inset 0 0 0 1px var(--lk); font-weight: 600; }
 .labelknop .naam { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* weinig ruimte: labelnamen afkappen (volledige naam in de tooltip), tijd van ophalen weg */
 @media (max-width: 1380px) {

@@ -68,8 +68,9 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
 - **Labels** volgen de rij in Excel: activiteitenrij = Activiteit, overlegrij = Vergadering, en in de overlegrij met
   "studentbespr" = Studentbespreking (gemeten: in de overlegrij staan teamvergaderingen, module-overleg, evaluaties en
   studentbesprekingen, geschreven als "studentbespr…" of voluit). Knopjes in de kop om labels te verbergen
-  (`weergave.labels`; vervangt het oude vinkje Overleggen). "Nieuw" is een filterknop in dezelfde stijl (alleen
-  rode items). Kop is één regel: titel verborgen, Kantelen/Open in Excel als icoon; labelnamen worden afgekapt onder
+  (`weergave.labels`; vervangt het oude vinkje Overleggen). "Nieuw" is een label zoals de rest (`weergave.toon`
+  { nieuw, gewoon }): klik = rode items tonen/verbergen. Ctrl+klik op elk label = alleen dat label (bij Nieuw: alleen
+  rode items), nog een Ctrl+klik = alles weer aan. Kop is één regel: titel verborgen, Kantelen/Open in Excel als icoon; labelnamen worden afgekapt onder
   1380px en alleen bolletjes onder 1150px. Kolom A is leeg; er zijn geen andere inhoudsrijen.
 - Instelling **weekend tonen** (`weergave.weekend`). **Kantelen** in de periodeweergave (`weergave.gekanteld`): weken als
   kolommen en dagen als rijen, zoals in Excel. **Vandaag** scrolt naar vandaag (of de eerstvolgende week in de planning)
