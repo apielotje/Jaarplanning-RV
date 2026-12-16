@@ -1,0 +1,6 @@
+*.xlsx
+*.xls
+*.png
+*.jpg
+node_modules/
+.DS_Store
