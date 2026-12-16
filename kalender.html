@@ -112,6 +112,22 @@
     </form>
   </dialog>
 
+  <dialog id="kopDialoog">
+    <form id="kopForm" novalidate>
+      <h2>Kop aanpassen <span id="kKop" class="zacht"></span></h2>
+      <label for="kThema">Thema <span class="zacht">(bv. Expo, Open dag; meerdere regels mag)</span></label>
+      <textarea id="kThema" rows="3"></textarea>
+      <label for="kLesweek">Lesweek</label>
+      <input id="kLesweek" type="text" autocomplete="off" placeholder="bv. lesweek 3">
+      <label class="vink"><input type="checkbox" id="kRood" checked> Gewijzigde regels rood (nieuw)</label>
+      <p class="uitleg">Uitvinken maakt het hele thema zwart. Regels die je niet verandert houden hun eigen kleur.</p>
+      <div class="knoppen">
+        <button type="button" id="kAnnuleer" class="knop">Annuleren</button>
+        <button type="submit" class="knop hoofd">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="instellingen">
     <form method="dialog" id="instellingenForm">
       <h2>Instellingen</h2>

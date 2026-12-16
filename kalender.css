@@ -152,6 +152,18 @@ body[data-weergave="jaar"] .cel { padding: 3px 4px 4px; }
 #weergaveInstellingen { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--lijn); font-size: 13px; }
 #weergaveInstellingen h2 { margin-bottom: 4px; font-size: 14px; }
 
+/* ---------- weekkop bewerken ---------- */
+.kopknoppen { display: inline-flex; gap: 2px; }
+.plus.potlood svg { width: 14px; height: 14px; stroke-width: 1.6; stroke-linejoin: round; }
+.bewerkbaar { cursor: pointer; border-radius: 3px; }
+.bewerkbaar:hover { background: rgba(255, 255, 255, .6); outline: 1px dashed rgba(0, 0, 0, .25); }
+.thema.wacht::before { content: "◷ "; color: var(--zacht); }
+#kopDialoog textarea, #kopDialoog input[type=text] {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--lijn); border-radius: var(--rond); font: inherit; resize: vertical;
+}
+#kopDialoog label { margin-top: 10px; }
+#kopDialoog label.vink { height: auto; margin-top: 12px; }
+
 /* ---------- items ---------- */
 .items { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .item {

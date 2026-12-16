@@ -116,6 +116,7 @@
     $('annuleer').onclick = () => $('instellingen').close();
     $('instellingenForm').onsubmit = slaInstellingenOp;
     koppelFormulier();
+    koppelKop();
     $('wachtrijKnop').onclick = e => { e.stopPropagation(); wisselWachtrij(); };
     document.addEventListener('keydown', e => {
       // niet tijdens typen (zoeken, formulieren); wel na een klik op een vinkje
@@ -415,6 +416,7 @@
       case 'wijzigen': return (d, p) => Bewerk.wijzig(d, p, op.item, op.v);
       case 'verwijderen': return (d, p) => Bewerk.verwijder(d, p, op.item);
       case 'kleur': return (d, p) => Bewerk.kleur(d, p, op.item, op.rood);
+      case 'kop': return (d, p) => Bewerk.kop(d, p, op.week, op.v);
       case 'terug': return Opslaan.terugBewerking(op.terug);
       default: throw new Error('Onbekende bewerking ' + op.soort);
     }
@@ -591,7 +593,7 @@
     raster.hidden = false; leeg.hidden = true;
 
     const p = staat.planning;
-    const weekOp = new Map(p.weken.map(w => [w.maandag, w]));
+    const weekOp = new Map(p.weken.map(w => [w.maandag, metWachtendeKop(w)]));
     const standaardKleur = meestVoorkomend(p.weken.map(w => w.kleur).filter(Boolean));
     const opDag = new Map(), heleWeek = new Map();
     for (const it of zichtbareItems()) {
@@ -704,6 +706,49 @@
     return cel;
   }
 
+  function potloodKnop(label, doe) {
+    const b = plusKnop(label, doe);
+    b.classList.add('potlood');
+    b.innerHTML = '<svg viewBox="0 0 20 20"><path d="M13.5 4.5l2 2L8 14l-2.8.8L6 12z"/></svg>';
+    return b;
+  }
+
+  /* Een kopwijziging die nog in de wachtrij staat, alvast tonen. */
+  function metWachtendeKop(w) {
+    const op = staat.wachtrij.filter(o => o.soort === 'kop' && o.week === w.id && o.status !== 'mislukt').pop();
+    if (!op) return w;
+    const uit = { ...w, kopWacht: true };
+    if (op.v.thema != null) { uit.thema = op.v.thema.trim(); uit.themaStukken = [{ t: op.v.thema.trim(), nieuw: !!op.v.rood }]; }
+    if (op.v.lesweek != null) uit.lesweek = op.v.lesweek.trim();
+    return uit;
+  }
+
+  /* ---------- weekkop bewerken ---------- */
+  let kopWeek = null;
+  function openKop(w) {
+    if (w.kopWacht) { toast('Deze kop wacht nog op Excel; pas hem aan als die is opgeslagen.'); return; }
+    kopWeek = w;
+    $('kKop').textContent = `Week ${w.nr} · ${w.periode}`;
+    $('kThema').value = w.thema || '';
+    $('kLesweek').value = w.lesweek || '';
+    $('kRood').checked = true;
+    $('kopDialoog').showModal();
+    $('kThema').focus();
+  }
+  function koppelKop() {
+    $('kAnnuleer').onclick = () => $('kopDialoog').close();
+    $('kopForm').onsubmit = e => {
+      e.preventDefault();
+      const w = kopWeek;
+      $('kopDialoog').close();
+      if (!w) return;
+      const v = { thema: $('kThema').value, lesweek: $('kLesweek').value, rood: $('kRood').checked };
+      const zelfde = v.thema.trim() === (w.thema || '') && v.lesweek.trim() === (w.lesweek || '');
+      if (zelfde && v.rood) return; // niets veranderd
+      zetInRij({ soort: 'kop', week: w.id, v, omschrijving: zelfde ? `Week ${w.nr}: kop zwart gemaakt` : `Week ${w.nr}: kop aangepast` });
+    };
+  }
+
   function plusKnop(label, doe) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'plus'; b.title = label; b.setAttribute('aria-label', label);
@@ -731,12 +776,18 @@
     nr.append(per);
     const kop = document.createElement('div');
     kop.className = 'celkop';
-    kop.append(nr, plusKnop('Nieuw item voor de hele week ' + w.nr, () => openFormulier(null, { heleWeek: true, week: w.id, datum: w.maandag })));
+    const knoppen = document.createElement('span');
+    knoppen.className = 'kopknoppen';
+    knoppen.append(potloodKnop('Kop van week ' + w.nr + ' aanpassen (thema, lesweek)', () => openKop(w)),
+      plusKnop('Nieuw item voor de hele week ' + w.nr, () => openFormulier(null, { heleWeek: true, week: w.id, datum: w.maandag })));
+    kop.append(nr, knoppen);
     cel.append(kop);
-    if (w.lesweek) { const l = document.createElement('div'); l.className = 'lesweek'; l.textContent = w.lesweek; cel.append(l); }
+    if (w.lesweek) { const l = document.createElement('div'); l.className = 'lesweek bewerkbaar'; l.textContent = w.lesweek; l.title = 'Klik om de kop aan te passen'; l.onclick = () => openKop(w); cel.append(l); }
     if (w.thema) {
       const t = document.createElement('div');
-      t.className = 'thema';
+      t.className = 'thema bewerkbaar' + (w.kopWacht ? ' wacht' : '');
+      t.title = w.kopWacht ? 'Wacht op Excel' : 'Klik om de kop aan te passen';
+      t.onclick = () => openKop(w);
       for (const s of (w.themaStukken && w.themaStukken.length ? w.themaStukken : [{ t: w.thema, nieuw: w.themaNieuw }])) {
         const span = document.createElement('span');
         span.textContent = s.t;

@@ -44,7 +44,8 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   (font -> rPr, `name` -> `rFont`) met `color rgb FFFF0000` (rood) of `FF000000` (zwart). Het enter-teken hoort bij het
   eind van de vorige regel (zoals Excel). `regelTekst` schrijft in de stijl van de planning: "wo 4-11 14:00 Titel",
   overleg "di Titel", reeks "wo 26-8 t/m vr 28-8 Titel", hele week alleen de titel. Bewerkingen `voegToe` / `verwijder` /
-  `kleur` / `wijzig` (= verwijder + voegToe, ook naar een andere week). **Elke bewerking controleert zichzelf** door de cel
+  `kleur` / `wijzig` (= verwijder + voegToe, ook naar een andere week) / `kop` (weekkop: thema + lesweek;
+  gewijzigde of nieuwe regels rood, ongewijzigde regels houden hun stukken, rood uit = rode stukken zwart). **Elke bewerking controleert zichzelf** door de cel
   opnieuw te lezen met Planning: alle andere items in de cel moeten gelijk blijven en het nieuwe item moet er zo staan;
   anders een andere plek proberen (na de laatste regel van die dag, met/zonder lege regel, onderaan, bovenaan) of weigeren
   (`PLAATSING`). Item terugvinden op regelnummer + tekst, anders op tekst als die één keer voorkomt, anders `VERANDERD`.
@@ -87,7 +88,8 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   Esc = details dicht. `?maand=jjjj-mm` in het adres. Laatste versie in `chrome.storage.local.cache` (direct tonen),
   vernieuwt bij openen en als het tabblad na 5 min weer zichtbaar wordt.
   **Bewerken:** knop Nieuw (N), plus per dag (en dubbelklik) en per week (hele week), Bewerken / Maak zwart / Maak rood
-  in de details, Verwijderen in het formulier, slepen naar een dag of de weekkolom = verplaatsen. Het formulier toont hoe
+  in de details, Verwijderen in het formulier, slepen naar een dag of de weekkolom = verplaatsen. Weekkop (thema zoals Expo/Open dag, lesweek) aanpassen via het
+  potloodje in de weekkolom of een klik op thema/lesweek (`#kopDialoog`, gaat ook via de wachtrij). Het formulier toont hoe
   de regel in Excel komt en in welke cel. Nieuw en gewijzigd = standaard rood (afspraak gebruiker), uitvinken mag.
   Alles gaat via de **wachtrij** (`chrome.storage.local.wachtrij`, overleeft sluiten): meteen getoond als "wacht op
   Excel" (◷), daarna één voor één opgeslagen. VERGRENDELD/CONFLICT/NETWERK/SERVER/INLOG = elke minuut opnieuw (en bij
@@ -108,6 +110,6 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
 - SharePoint werkt bij elke upload zelf `customXml/item3.xml` + `itemProps3.xml` bij en verandert de volgorde in de zip;
   dat is normaal.
 - **Gemeten (0.3.0, echte Chrome):** schrijven vanaf de extensiepagina wordt geweigerd (contextinfo 401/403). Opgelost
-  met opslaan via een SharePoint-tabblad (lib/tabschrijf.js). Dat dit in de echte Chrome werkt is nog niet bevestigd.
+  met opslaan via een SharePoint-tabblad (lib/tabschrijf.js). Werkt in de echte Chrome (gebruiker bevestigd, 0.4.0).
 - **Aanname, niet gemeten:** Graph/Office.js (schrijven in de live Excel-sessie, ook als het bestand open is) kunnen geen
   rood en zwart in één cel zetten. Uitzoeken als de wachtrij in de praktijk te vaak vastzit.

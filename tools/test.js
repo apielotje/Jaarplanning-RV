@@ -220,6 +220,30 @@ async function deel1b(xlsx) {
   check('andere bestanden in de zip onveranderd', (await Promise.all(zip0.namen.filter(n => !/sheet1|sharedStrings/.test(n)).map(async n => (await zip0.tekst(n)) === (await zip1.tekst(n))))).every(Boolean));
   gelijk('zelfde bestanden in dezelfde volgorde', zip1.namen, zip0.namen);
 
+  // 1b. weekkop: thema (rood per stuk blijft bij een ongewijzigde regel) en lesweek
+  {
+    const wk = (p, id) => p.weken.find(x => x.id === id);
+    let d = await Bewerk.open(ab, p0.blad);
+    const rk = Bewerk.kop(d, p0, '2026-08-31', { thema: 'Zomer & Ballonfeest\nExpo', lesweek: 'lesweek 2', rood: true });
+    const bk = await d.bouw();
+    const pk = await Planning.leesBestand(bk);
+    gelijk('kop: alleen de themacel aangepast', [rk.cellen, await verschil(ab, bk)], [['C6'], ['PLANNING & ZO!C6']]);
+    gelijk('kop: nieuwe regel rood, oude regel houdt zijn stukken', wk(pk, '2026-08-31').themaStukken,
+      [{ t: 'Zomer & ', nieuw: false }, { t: 'Ballonfeest\nExpo', nieuw: true }]); // aangrenzende rode stukken worden één stuk
+    gelijk('kop: items onveranderd', pk.items.map(i => i.id + i.origineel + i.nieuw), p0.items.map(i => i.id + i.origineel + i.nieuw));
+    d = await Bewerk.open(ab, p0.blad);
+    Bewerk.kop(d, p0, '2026-08-31', { thema: 'Zomer & Ballonfeest', lesweek: 'lesweek 2', rood: false });
+    const pz = await Planning.leesBestand(await d.bouw());
+    gelijk('kop: rood uit = thema zwart, tekst gelijk', [wk(pz, '2026-08-31').thema, wk(pz, '2026-08-31').themaNieuw], ['Zomer & Ballonfeest', false]);
+    d = await Bewerk.open(ab, p0.blad);
+    const rl = Bewerk.kop(d, p0, '2026-08-24', { thema: 'voorbereiding', lesweek: 'lesweek 1b', rood: false });
+    const pl = await Planning.leesBestand(await d.bouw());
+    gelijk('kop: lesweek aangepast, thema niet aangeraakt', [rl.cellen, wk(pl, '2026-08-24').lesweek], [['B5'], 'lesweek 1b']);
+    d = await Bewerk.open(ab, p0.blad);
+    Bewerk.kop(d, p0, '2026-08-24', { thema: '', rood: true });
+    gelijk('kop: thema leegmaken', wk(await Planning.leesBestand(await d.bouw()), '2026-08-24').thema, '');
+  }
+
   // 2. hele week bovenaan een cel waar al een weekitem staat: mag niet aan elkaar plakken
   doc = await Bewerk.open(ab, p0.blad);
   Bewerk.voegToe(doc, p0, { titel: 'Rooster maken', heleWeek: true, week: '2026-08-31', soort: 'activiteit', rood: false });
@@ -591,6 +615,21 @@ async function deel2(xlsx) {
     await page.click('#weergaven button[data-w="maand"]');
     await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
     await page.waitForSelector('.item');
+
+    // ---------- weekkop aanpassen ----------
+    await page.locator('.cel.week', { hasText: 'Week 36' }).locator('.thema').click();
+    await page.waitForSelector('#kopDialoog[open]');
+    gelijk('kopvenster: thema ingevuld', await page.inputValue('#kThema'), 'Zomer & Ballonfeest');
+    await page.fill('#kThema', 'Zomer & Ballonfeest\nOpen dag');
+    await page.click('#kopForm button[type=submit]');
+    await page.waitForFunction(() => /kop aangepast/.test(document.querySelector('#toast').textContent));
+    const pk2 = await Planning.leesBestand(alsAb(huidig));
+    const w36 = pk2.weken.find(w => w.nr === 36);
+    gelijk('kop in Excel: Open dag rood erbij', [w36.thema, w36.themaStukken.filter(x => x.nieuw).map(x => x.t.trim())], ['Zomer & Ballonfeest\nOpen dag', ['Ballonfeest\nOpen dag']]);
+    check('kop in de kalender', (await page.locator('.cel.week', { hasText: 'Week 36' }).locator('.thema').textContent()).includes('Open dag'));
+    await page.click('#toast button');
+    await page.waitForFunction(() => /Ongedaan gemaakt/.test(document.querySelector('#toast').textContent));
+    gelijk('kop ongedaan gemaakt', (await Planning.leesBestand(alsAb(huidig))).weken.find(w => w.nr === 36).thema, 'Zomer & Ballonfeest');
 
     // ---------- bijwerken vanaf GitHub ----------
     await page.evaluate(() => chrome.storage.local.remove('update'));
