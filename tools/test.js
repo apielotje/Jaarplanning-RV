@@ -12,7 +12,7 @@ const zlib = require('zlib');
 const fs = require('fs');
 
 const ext = path.resolve(__dirname, '..');
-for (const f of ['lib/xlsx.js', 'lib/planning.js', 'lib/bron.js', 'lib/bewerk.js', 'lib/opslaan.js']) require(path.join(ext, f));
+for (const f of ['lib/xlsx.js', 'lib/planning.js', 'lib/bron.js', 'lib/bewerk.js', 'lib/opslaan.js', 'lib/controle.js']) require(path.join(ext, f));
 const { Xlsx, Planning, Bron, Bewerk, Opslaan } = globalThis;
 
 let fouten = 0, goed = 0;
@@ -242,6 +242,40 @@ async function deel1b(xlsx) {
     d = await Bewerk.open(ab, p0.blad);
     Bewerk.kop(d, p0, '2026-08-24', { thema: '', rood: true });
     gelijk('kop: thema leegmaken', wk(await Planning.leesBestand(await d.bouw()), '2026-08-24').thema, '');
+  }
+
+  // 1c. controle: notatie en foute datums
+  {
+    const vs = Controle.zoek(p0);
+    const not = Object.fromEntries(vs.filter(v => v.soort === 'notatie').map(v => [v.oud, v.nieuw]));
+    gelijk('controle: notatie-voorstellen', not, {
+      'ma 31-08 of di 01-09 Pizzacursus': 'ma 31-8 of di 1-9 Pizzacursus',
+      'Wo-2-9 schaakles': 'wo 2-9 schaakles',
+      'vrij 11-9 Bootjesdag': 'vr 11-9 Bootjesdag',
+      'Wo 6 januari Sneeuwdag': 'wo 6-1 Sneeuwdag',
+    });
+    gelijk('controle: foute datums met keuze "dag klopt"', vs.filter(v => v.soort === 'fout').map(v => [v.oud, v.keuzes.map(k => [k.keuze, k.nieuw])]).sort(),
+      [['Wo 25 schaakles', [['dag', 'wo 30-12 schaakles']]], ['zo 20-9 Te laat', [['dag', 'zo 13-9 Te laat']]]]);
+    gelijk('controle: los voorbeeld dag past niet', Controle.voorstelVoor('do 4-11 Fout', '2026-11-02').keuzes.map(k => k.nieuw), ['wo 4-11 Fout', 'do 5-11 Fout']);
+    gelijk('controle: "of" en "en" blijven, spaties niet gemeld', [Controle.voorstelVoor('ma 2-11 en di 3-11 Iets', '2026-11-02'), Controle.voorstelVoor('di Koffie  overleg', '2026-11-02'), Controle.voorstelVoor('MA-brede sportdag', '2026-11-02')], [null, null, null]);
+    gelijk('controle: tijd met punt en spatie', Controle.voorstelVoor('vrij 6-11 9.00- 13.00 Kamp', '2026-11-02').nieuw, 'vr 6-11 9:00-13:00 Kamp');
+    gelijk('opmaak blijft per stuk', Bewerk.vervangTekst([{ t: 'Wo-2-9 ', rpr: 'Z' }, { t: 'schaakles', rpr: 'R' }], 'wo 2-9 schaakles'), [{ t: 'wo 2-9 ', rpr: 'Z' }, { t: 'schaakles', rpr: 'R' }]);
+
+    const lijst = vs.filter(v => v.soort !== 'melding').map(v => ({ id: v.id, cel: v.cel, nr: v.nr, oud: v.oud, week: v.week.id, soort: v.item.soort,
+      nieuw: v.soort === 'notatie' ? v.nieuw : v.keuzes[0].nieuw, datums: v.soort === 'fout' ? v.keuzes[0].datums : undefined }));
+    let d = await Bewerk.open(ab, p0.blad);
+    const rc = Bewerk.herschrijf(d, p0, lijst);
+    const bc = await d.bouw();
+    const pc = await Planning.leesBestand(bc);
+    gelijk('controle: alleen C7 en D7 veranderd', [rc.cellen.sort(), rc.overgeslagen, await verschil(ab, bc)], [['C14', 'C7', 'D14', 'D7'], 0, ['PLANNING & ZO!C14', 'PLANNING & ZO!C7', 'PLANNING & ZO!D14', 'PLANNING & ZO!D7']]);
+    const sig = it => JSON.stringify([it.id, it.tijd, it.titel, it.nieuw, it.heleWeek, it.bron.regels]);
+    gelijk('controle: items gelijk behalve de tekst', pc.items.map(sig), p0.items.map(sig));
+    gelijk('controle: foute datum nu goed', [zoekIn(pc, 'Te laat').datums, zoekIn(pc, 'Te laat').let_op], [['2026-09-13'], []]);
+    gelijk('controle: daarna niets meer te doen', Controle.zoek(pc).filter(v => v.soort !== 'melding').length, 0);
+    gelijk('controle: schaakles houdt tweede regel', zoekIn(pc, 'schaakles').origineel, 'wo 2-9 schaakles\ngroep B');
+    d = await Bewerk.open(ab, p0.blad);
+    let fc = null; try { Bewerk.herschrijf(d, p0, [{ ...lijst[0], oud: 'bestaat niet' }]); } catch (e) { fc = e.code; }
+    gelijk('controle: veranderde regel wordt niet aangeraakt', fc, 'VERANDERD');
   }
 
   // 2. hele week bovenaan een cel waar al een weekitem staat: mag niet aan elkaar plakken
@@ -554,9 +588,9 @@ async function deel2(xlsx) {
     }));
     await page.keyboard.press('p');
     check('periode (toets P): alle weken van de periode', await tel('.cel.week') === verwachtPer && verwachtPer > 1, [await tel('.cel.week'), verwachtPer]);
-    check('periode: titel', /^Periode 1 · week 35/i.test((await page.textContent('#maand')).trim()), await page.textContent('#maand'));
+    check('periode: titel', /^P1 · week 35/.test((await page.textContent('#maand')).trim()), await page.textContent('#maand'));
     await page.click('#volgende');
-    check('periode: volgende = periode 2', /^Periode 2/i.test((await page.textContent('#maand')).trim()), await page.textContent('#maand'));
+    check('periode: volgende = periode 2', /^P2 · /.test((await page.textContent('#maand')).trim()), await page.textContent('#maand'));
     await page.click('#weergaven button[data-w="jaar"]');
     const alleWeken = await page.evaluate(() => chrome.storage.local.get('cache').then(c => c.cache.data.weken.length));
     check('schooljaar: alle weken', await tel('.cel.week') === alleWeken, [await tel('.cel.week'), alleWeken]);
@@ -630,6 +664,24 @@ async function deel2(xlsx) {
     await page.click('#toast button');
     await page.waitForFunction(() => /Ongedaan gemaakt/.test(document.querySelector('#toast').textContent));
     gelijk('kop ongedaan gemaakt', (await Planning.leesBestand(alsAb(huidig))).weken.find(w => w.nr === 36).thema, 'Zomer & Ballonfeest');
+
+    // ---------- controle ----------
+    check('controleknop met teller', (await page.textContent('#controleTeller')) === '6', await page.textContent('#controleTeller'));
+    await page.click('#controleKnop');
+    await page.waitForSelector('#controleDialoog[open]');
+    gelijk('controle: groepen', await page.locator('.controlegroep h3').allTextContents(), ['Foute data (2)', 'Notatie (4)']);
+    gelijk('controle: knop telt alleen aangevinkt', await page.textContent('#cDoe'), '4 regels kloppend maken');
+    await page.click('.controlegroep.fout input[type=radio] >> nth=1');
+    gelijk('controle: keuze telt mee', await page.textContent('#cDoe'), '5 regels kloppend maken');
+    if (process.env.SCHERMAFDRUK) await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'controle.png') });
+    await page.click('#cDoe');
+    await page.waitForFunction(() => /5 regels kloppend gemaakt/.test(document.querySelector('#toast').textContent));
+    const pc2 = await Planning.leesBestand(alsAb(huidig));
+    check('controle in Excel', pc2.items.some(i => i.origineel.startsWith('wo 2-9 schaakles')) && pc2.items.some(i => i.origineel === 'zo 13-9 Te laat'));
+    await page.waitForFunction(() => document.querySelector('#controleTeller').textContent === '1'); // de andere foute datum bleef op "laten"
+    await page.click('#toast button');
+    await page.waitForFunction(() => /Ongedaan gemaakt/.test(document.querySelector('#toast').textContent));
+    check('controle ongedaan gemaakt', (await Planning.leesBestand(alsAb(huidig))).items.some(i => i.origineel.startsWith('Wo-2-9')));
 
     // ---------- bijwerken vanaf GitHub ----------
     await page.evaluate(() => chrome.storage.local.remove('update'));

@@ -36,6 +36,10 @@
       <div id="labels" class="labels" role="group" aria-label="Labels tonen"></div>
       <input type="search" id="zoek" placeholder="Zoeken…" aria-label="Zoeken in de planning">
       <span id="status" class="status"></span>
+      <button id="controleKnop" class="knop icoon" title="Controle: notatie en foute datums" aria-label="Controle">
+        <svg viewBox="0 0 20 20"><path d="M4 10.5l3.5 3.5L16 5.5"/></svg>
+        <span id="controleTeller" class="teller" hidden></span>
+      </button>
       <button id="vernieuw" class="knop icoon" title="Opnieuw ophalen uit Excel" aria-label="Vernieuwen">
         <svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 4v3.5h-3.5"/></svg>
       </button>
@@ -128,6 +132,21 @@
     </form>
   </dialog>
 
+  <dialog id="controleDialoog" class="breed">
+    <form id="controleForm" method="dialog">
+      <h2>Controle <span id="cSamen" class="zacht"></span></h2>
+      <p class="uitleg">Alleen het begin van een regel (dag, datum, tijd) wordt aangepast; titel en kleur blijven staan.
+        Bij foute data kies je zelf wat klopt. Wat je niet aanvinkt blijft zoals het is.</p>
+      <div id="cLijst" class="controlelijst"></div>
+      <div class="knoppen">
+        <button type="button" id="cAlles" class="knop">Alle notatie uitvinken</button>
+        <span class="vul"></span>
+        <button type="button" id="cSluit" class="knop">Sluiten</button>
+        <button type="button" id="cDoe" class="knop hoofd">Kloppend maken</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="instellingen">
     <form method="dialog" id="instellingenForm">
       <h2>Instellingen</h2>
@@ -171,6 +190,7 @@
   <script src="lib/bewerk.js"></script>
   <script src="lib/opslaan.js"></script>
   <script src="lib/tabschrijf.js"></script>
+  <script src="lib/controle.js"></script>
   <script src="kalender.js"></script>
   <script src="bijwerken.js"></script>
 </body>

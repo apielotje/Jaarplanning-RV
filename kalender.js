@@ -117,6 +117,7 @@
     $('instellingenForm').onsubmit = slaInstellingenOp;
     koppelFormulier();
     koppelKop();
+    koppelControle();
     $('wachtrijKnop').onclick = e => { e.stopPropagation(); wisselWachtrij(); };
     document.addEventListener('keydown', e => {
       // niet tijdens typen (zoeken, formulieren); wel na een klik op een vinkje
@@ -237,6 +238,9 @@
 
 
   /* ---------- weergaven ---------- */
+  /* "periode 2" -> "P2" (korter in de kop en de weekkolom) */
+  const kortP = t => String(t || '').replace(/periode\s*(\d+)/gi, 'P$1');
+
   const WEERGAVEN = { week: 'Week', maand: 'Maand', periode: 'Periode', jaar: 'Schooljaar' };
   const TOETS = { w: 'week', m: 'maand', p: 'periode', j: 'jaar' };
 
@@ -290,14 +294,14 @@
       const per = periodeVan(p, d), ws = per.weken, eind = plus(ws[ws.length - 1].maandag, 6);
       return {
         rijen: metGaten(ws), eersteDag: ws[0].maandag, bevat: x => x >= ws[0].maandag && x <= eind, buiten: () => false,
-        titel: `${hoofdletter(per.naam)} · week ${ws[0].nr} – ${ws[ws.length - 1].nr}`, sub: vanTot(ws[0].maandag, eind),
+        titel: `${kortP(hoofdletter(per.naam))} · week ${ws[0].nr} – ${ws[ws.length - 1].nr}`, sub: vanTot(ws[0].maandag, eind),
       };
     }
     // schooljaar: alle weken, met een kopje per periode
     const rijen = [];
     let eerste = null, laatste = null;
     for (const per of periodesVan(p)) {
-      rijen.push({ kop: hoofdletter(per.naam) + ` · week ${per.weken[0].nr} – ${per.weken[per.weken.length - 1].nr}` });
+      rijen.push({ kop: kortP(hoofdletter(per.naam)) + ` · week ${per.weken[0].nr} – ${per.weken[per.weken.length - 1].nr}` });
       if (laatste) {
         const gat = dagenTussen(laatste, per.weken[0].maandag) / 7 - 1;
         if (gat > 0) rijen.splice(rijen.length - 1, 0, { kop: `${gat} ${gat === 1 ? 'week' : 'weken'} niet in de planning`, gat: true });
@@ -340,6 +344,123 @@
       $('vernieuw').classList.remove('draait');
       zetStatus();
     }
+  }
+
+  /* ---------- controle: notatie en foute datums ---------- */
+  function inRij() { // items waar al iets voor in de wachtrij staat: niet controleren
+    const ids = new Set();
+    for (const op of staat.wachtrij) {
+      if (op.item) ids.add(op.item.id);
+      if (op.lijst) for (const r of op.lijst) ids.add(r.id);
+    }
+    return ids;
+  }
+  function controleVoorstellen() { return staat.planning ? Controle.zoek(staat.planning, inRij()) : []; }
+  function tekenControleTeller() {
+    const n = controleVoorstellen().filter(v => v.soort !== 'melding').length;
+    $('controleTeller').hidden = !n;
+    $('controleTeller').textContent = n > 99 ? '99+' : String(n);
+    $('controleKnop').title = n ? `Controle: ${n} regels met andere notatie of foute datum` : 'Controle: alles klopt';
+  }
+  function openControle() {
+    const lijst = controleVoorstellen();
+    const groepen = [
+      ['fout', 'Foute data', 'Dag en datum spreken elkaar tegen, of de datum valt niet in die week. Kies wat klopt.'],
+      ['notatie', 'Notatie', 'Zelfde betekenis, andere schrijfwijze. Wordt: dag datum tijd titel, zoals "wo 4-11 14:00 Titel".'],
+      ['melding', 'Alleen melden', 'Dit kan de kalender niet zelf oplossen; pas het in Excel aan.'],
+    ];
+    const doos = $('cLijst');
+    doos.replaceChildren();
+    const celLink = cel => {
+      const a = document.createElement('a');
+      a.href = Bron.excelLink(staat.bron, staat.planning.blad, cel); a.target = '_blank'; a.rel = 'noopener';
+      a.className = 'celref'; a.textContent = cel; a.title = 'Open deze cel in Excel';
+      return a;
+    };
+    for (const [soort, kop, uitleg] of groepen) {
+      const rij = lijst.filter(v => v.soort === soort);
+      if (!rij.length) continue;
+      const g = document.createElement('section');
+      g.className = 'controlegroep ' + soort;
+      g.innerHTML = '<h3></h3><p class="uitleg"></p>';
+      g.querySelector('h3').textContent = `${kop} (${rij.length})`;
+      g.querySelector('p').textContent = uitleg;
+      rij.forEach((v, i) => {
+        const r = document.createElement('div');
+        r.className = 'controlerij';
+        const wk = document.createElement('span'); wk.className = 'wk zacht'; wk.textContent = v.week ? 'wk ' + v.week.nr : '';
+        if (soort === 'melding') {
+          const t = document.createElement('span'); t.className = 'oud'; t.textContent = v.wat;
+          r.append(wk, celLink(v.cel), t);
+        } else {
+          const oud = document.createElement('span'); oud.className = 'oud'; oud.textContent = v.oud;
+          r.append(wk, celLink(v.cel), oud);
+          if (soort === 'notatie') {
+            const l = document.createElement('label'); l.className = 'keuze';
+            const c = document.createElement('input'); c.type = 'checkbox'; c.checked = true; c.dataset.id = v.id; c.dataset.nieuw = v.nieuw;
+            const n = document.createElement('span'); n.className = 'nieuw'; n.textContent = v.nieuw;
+            l.append(c, ' → ', n); r.append(l);
+          } else {
+            const w = document.createElement('span'); w.className = 'wat'; w.textContent = v.wat;
+            r.append(w);
+            const keuzes = document.createElement('span'); keuzes.className = 'keuzes';
+            const naam = 'k' + i;
+            const opties = [{ label: 'laten', nieuw: '' }, ...v.keuzes.map(k => ({ label: (k.keuze === 'datum' ? 'datum klopt: ' : 'dag klopt: ') + k.nieuw, nieuw: k.nieuw, datums: k.datums }))];
+            for (const [j, o] of opties.entries()) {
+              const l = document.createElement('label'); l.className = 'keuze';
+              const c = document.createElement('input'); c.type = 'radio'; c.name = naam; c.checked = j === 0;
+              c.dataset.id = v.id; c.dataset.nieuw = o.nieuw; if (o.datums) c.dataset.datums = JSON.stringify(o.datums);
+              l.append(c, ' ' + o.label); keuzes.append(l);
+            }
+            if (!v.keuzes.length) keuzes.append(Object.assign(document.createElement('span'), { className: 'zacht', textContent: 'geen voorstel; pas het in Excel aan' }));
+            r.append(keuzes);
+          }
+        }
+        g.append(r);
+      });
+      doos.append(g);
+    }
+    if (!lijst.length) doos.textContent = 'Alles klopt: geen afwijkende notatie of foute datums gevonden.';
+    $('cSamen').textContent = lijst.length ? `· ${lijst.filter(v => v.soort !== 'melding').length} regels` : '';
+    staat.controle = new Map(lijst.filter(v => v.id).map(v => [v.id, v]));
+    $('cAlles').textContent = 'Alle notatie uitvinken';
+    $('cAlles').hidden = !lijst.some(v => v.soort === 'notatie');
+    telControle();
+    $('controleDialoog').showModal();
+  }
+  function gekozenControle() {
+    const uit = [];
+    for (const c of document.querySelectorAll('#cLijst input:checked')) {
+      if (!c.dataset.nieuw) continue;
+      const v = staat.controle.get(c.dataset.id);
+      if (!v) continue;
+      uit.push({ id: v.id, cel: v.cel, nr: v.nr, oud: v.oud, nieuw: c.dataset.nieuw, week: v.week.id, soort: v.item.soort,
+        datums: c.dataset.datums ? JSON.parse(c.dataset.datums) : undefined });
+    }
+    return uit;
+  }
+  function telControle() {
+    const n = gekozenControle().length;
+    $('cDoe').textContent = n ? `${n} ${n === 1 ? 'regel' : 'regels'} kloppend maken` : 'Kloppend maken';
+    $('cDoe').disabled = !n;
+  }
+  function koppelControle() {
+    $('controleKnop').onclick = openControle;
+    $('cSluit').onclick = () => $('controleDialoog').close();
+    $('cLijst').onchange = telControle;
+    $('cAlles').onclick = () => {
+      const vinkjes = [...document.querySelectorAll('#cLijst .notatie input[type=checkbox]')];
+      const aan = !vinkjes.every(c => c.checked);
+      for (const c of vinkjes) c.checked = aan;
+      $('cAlles').textContent = aan ? 'Alle notatie uitvinken' : 'Alle notatie aanvinken';
+      telControle();
+    };
+    $('cDoe').onclick = () => {
+      const lijst = gekozenControle();
+      $('controleDialoog').close();
+      if (!lijst.length) return;
+      zetInRij({ soort: 'controle', lijst, omschrijving: `${lijst.length} ${lijst.length === 1 ? 'regel' : 'regels'} kloppend gemaakt` });
+    };
   }
 
   async function zetPlanning(planning, meta) {
@@ -417,6 +538,7 @@
       case 'verwijderen': return (d, p) => Bewerk.verwijder(d, p, op.item);
       case 'kleur': return (d, p) => Bewerk.kleur(d, p, op.item, op.rood);
       case 'kop': return (d, p) => Bewerk.kop(d, p, op.week, op.v);
+      case 'controle': return (d, p) => Bewerk.herschrijf(d, p, op.lijst);
       case 'terug': return Opslaan.terugBewerking(op.terug);
       default: throw new Error('Onbekende bewerking ' + op.soort);
     }
@@ -540,6 +662,7 @@
       else if (op.soort === 'wijzigen') { verborgen.add(op.item.id); extra.push(spookVan(op.v, op)); }
       else if (op.soort === 'verwijderen') aangepast.set(op.item.id, { weg: true, wacht: true });
       else if (op.soort === 'kleur') aangepast.set(op.item.id, { nieuw: op.rood, wacht: true });
+      else if (op.soort === 'controle') for (const r of op.lijst) aangepast.set(r.id, { wacht: true });
     }
     const uit = [];
     for (const it of p.items) {
@@ -563,6 +686,7 @@
 
   /* ---------- tekenen ---------- */
   function teken() {
+    queueMicrotask(() => { try { tekenControleTeller(); } catch (e) { console.error(e); } });
     const b = bereik();
     $('maand').textContent = b.titel;
     $('maand').title = b.sub || '';
@@ -728,7 +852,7 @@
   function openKop(w) {
     if (w.kopWacht) { toast('Deze kop wacht nog op Excel; pas hem aan als die is opgeslagen.'); return; }
     kopWeek = w;
-    $('kKop').textContent = `Week ${w.nr} · ${w.periode}`;
+    $('kKop').textContent = `Week ${w.nr} · ${kortP(w.periode)}`;
     $('kThema').value = w.thema || '';
     $('kLesweek').value = w.lesweek || '';
     $('kRood').checked = true;
@@ -772,7 +896,7 @@
     const nr = document.createElement('div');
     nr.className = 'weeknr';
     nr.textContent = 'Week ' + w.nr;
-    const per = document.createElement('small'); per.textContent = w.periode;
+    const per = document.createElement('small'); per.textContent = kortP(w.periode);
     nr.append(per);
     const kop = document.createElement('div');
     kop.className = 'celkop';
@@ -897,7 +1021,7 @@
     rij('Wanneer', it.heleWeek ? 'Hele week ' + (w ? w.nr : '') : it.datums.map(x => DAG_LANG.format(alsDatum(x))).join(', '));
     rij('Tijd', it.tijd);
     rij('Label', LABELS[labelVan(it)].enkel + (it.soort === 'overleg' ? ' (overlegrij)' : ''));
-    rij('Week', w ? `Week ${w.nr} · ${w.periode}${w.lesweek ? ' · ' + w.lesweek : ''}` : '');
+    rij('Week', w ? `Week ${w.nr} · ${kortP(w.periode)}${w.lesweek ? ' · ' + w.lesweek : ''}` : '');
     if (!it.spook) rij('In Excel', `Cel ${it.bron.cel}, regel ${it.bron.regels.map(r => r + 1).join(' en ')}`);
     d.append(dl);
     const pre = document.createElement('pre'); pre.textContent = it.origineel; d.append(pre);
@@ -1007,7 +1131,7 @@
       const w = weekVan(v.datum);
       el.textContent = tekst;
       el.className = 'voorbeeld' + (v.rood ? ' nieuw' : '');
-      $('fWaar').textContent = w ? `Komt in week ${w.nr} (${w.periode}), cel ${v.soort === 'overleg' ? w.cellen.overleg : w.cellen.activiteiten}` : 'Deze datum valt niet in de planning.';
+      $('fWaar').textContent = w ? `Komt in week ${w.nr} (${kortP(w.periode)}), cel ${v.soort === 'overleg' ? w.cellen.overleg : w.cellen.activiteiten}` : 'Deze datum valt niet in de planning.';
     } catch (e) {
       el.textContent = '…'; el.className = 'voorbeeld';
       $('fWaar').textContent = '';

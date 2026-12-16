@@ -10,6 +10,9 @@ Excel blijft de bron: collega's werken er gewoon in, de extensie leest het besta
 - **Weergaven:** Week, Maand, Periode en Schooljaar (knoppen bovenin of de toetsen W, M, P, J). Periode kun je kantelen:
   weken naast elkaar, zoals in Excel. Het weekend kun je uitzetten in de instellingen.
 - **Weekkop aanpassen:** klik op het thema of de lesweek (of het potloodje) om bv. Expo of Open dag erbij te zetten.
+- **Controle:** het vinkje rechtsboven telt regels met een andere notatie ("Wo-4-11", "9.00", "vrij") of een foute
+  datum (dag past niet bij de datum, datum niet in de week). Je ziet per regel oud → nieuw, kiest bij foute data wat
+  klopt, en maakt alles in één keer kloppend (één keer ongedaan maken).
 - **Labels:** Activiteiten, Vergaderingen, Studentbesprekingen en Nieuw, elk met een eigen kleur. Klik = tonen of
   verbergen, Ctrl+klik = alleen dat label (nog een keer Ctrl+klik = alles weer).
 - **Bijwerken:** de extensie kijkt elk uur of er een nieuwe versie op GitHub staat (↑ op het icoon) en werkt zichzelf

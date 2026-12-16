@@ -50,6 +50,15 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   anders een andere plek proberen (na de laatste regel van die dag, met/zonder lege regel, onderaan, bovenaan) of weigeren
   (`PLAATSING`). Item terugvinden op regelnummer + tekst, anders op tekst als die één keer voorkomt, anders `VERANDERD`.
   Weghalen van een item met daaronder een tijdregel ("13:00 …") zet de datum voor die tijdregel.
+- `lib/controle.js` (`Controle.zoek`): notatie en foute datums. Herschrijft alleen het begin van een regel (dag, datum,
+  tijd) naar "wo 4-11 14:00 Titel"; verbindingen (en/of/t/m/,) en de titel blijven. Notatie telt alleen als de nieuwe
+  regel precies hetzelfde gelezen wordt (soort, datums, tijd, titel); anders geen voorstel. Fout (dag past niet bij de
+  datum, datum niet in de week): keuzes "datum klopt" en "dag klopt", standaard "laten". `planning.problemen` alleen
+  melden. Alleen de eerste regel van een item; items met iets in de wachtrij worden overgeslagen.
+  `Bewerk.herschrijf` doet de gekozen regels in één wachtrij-opdracht (`controle`, één versie, één keer ongedaan
+  maken): aantal regels blijft gelijk, alleen het veranderde stuk tekst krijgt nieuwe opmaak (`vervangTekst`), per cel
+  gecontroleerd dat alle items gelijk blijven op de verwachte datums na; anders wordt die cel overgeslagen.
+  Knop met vinkje en teller in de kop, venster `#controleDialoog`.
 - `lib/tabschrijf.js` (`TabSchrijf`): SharePoint weigert de POST (contextinfo) vanaf de extensiepagina met 401/403
   (gemeten in de echte Chrome, 0.3.0), terwijl lezen wel werkt. `Bron.schrijf` geeft dan `GEWEIGERD` en Opslaan schrijft
   via een SharePoint-tabblad op de achtergrond (`chrome.tabs.create` met de REST-url van het bestand, `active: false`;
@@ -71,7 +80,7 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   studentbesprekingen, geschreven als "studentbespr…" of voluit). Knopjes in de kop om labels te verbergen
   (`weergave.labels`; vervangt het oude vinkje Overleggen). "Nieuw" is een label zoals de rest (`weergave.toon`
   { nieuw, gewoon }): klik = rode items tonen/verbergen. Ctrl+klik op elk label = alleen dat label (bij Nieuw: alleen
-  rode items), nog een Ctrl+klik = alles weer aan. Kop is één regel: titel verborgen, Kantelen/Open in Excel als icoon; labelnamen worden afgekapt onder
+  rode items), nog een Ctrl+klik = alles weer aan. "periode 2" wordt overal getoond als "P2" (`kortP`). Kop is één regel: titel verborgen, Kantelen/Open in Excel als icoon; labelnamen worden afgekapt onder
   1380px en alleen bolletjes onder 1150px. Kolom A is leeg; er zijn geen andere inhoudsrijen.
 - Instelling **weekend tonen** (`weergave.weekend`). **Kantelen** in de periodeweergave (`weergave.gekanteld`): weken als
   kolommen en dagen als rijen, zoals in Excel. **Vandaag** scrolt naar vandaag (of de eerstvolgende week in de planning)
