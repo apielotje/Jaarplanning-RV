@@ -7,6 +7,15 @@ Excel blijft de bron: collega's werken er gewoon in, de extensie leest het besta
 - Activiteiten op de juiste dag, vaste overleggen in grijs, rode regels uit Excel als **nieuw**
 - Klik op een item voor de originele regel en een knop die precies die cel in Excel opent
 - Zoeken, alleen nieuwe items, overleggen aan/uit; pijltjestoetsen voor de maand, T voor vandaag
+- **Bewerken:** items toevoegen (knop Nieuw of de + op een dag), wijzigen, verwijderen, rood/zwart maken en verslepen
+  naar een andere dag. Nieuwe en gewijzigde regels worden rood in Excel. De extensie past alleen die ene cel aan.
+
+## Bewerken en Excel tegelijk
+
+De extensie schrijft het bestand terug naar SharePoint. Zolang iemand (jij ook) de planning open heeft in Excel Online,
+houdt SharePoint het bestand op slot. Je wijziging staat dan alvast in de kalender met ◷ (wacht op Excel) en wordt
+vanzelf opgeslagen zodra het bestand weer vrij is. Laat daarvoor het kalendertabblad open. Is er toch iets misgegaan,
+dan staat elke eerdere versie in de versiegeschiedenis van het bestand op SharePoint.
 
 ## Installeren
 
@@ -18,8 +27,8 @@ Excel blijft de bron: collega's werken er gewoon in, de extensie leest het besta
 
 ## Privacy
 
-De extensie leest het bestand met je eigen SharePoint-inlog en verandert er niets aan. De link en de laatst opgehaalde
-planning blijven in je eigen browser; er gaat niets naar een andere plek dan SharePoint.
+De extensie leest en schrijft het bestand met je eigen SharePoint-inlog, en schrijft alleen als jij iets toevoegt of
+wijzigt. De link, de laatst opgehaalde planning en de wachtrij blijven in je eigen browser; er gaat niets naar een andere plek dan SharePoint.
 
 ## Testen
 

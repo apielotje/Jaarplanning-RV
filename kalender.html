@@ -17,6 +17,9 @@
           <svg viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg>
         </button>
         <button id="vandaag" class="knop" title="Naar vandaag (T)">Vandaag</button>
+        <button id="nieuwKnop" class="knop hoofd" title="Nieuw item (N)">
+          <svg viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></svg> Nieuw
+        </button>
         <h2 id="maand" aria-live="polite"></h2>
       </div>
     </div>
@@ -36,6 +39,7 @@
   </header>
 
   <div id="melding" class="melding" hidden></div>
+  <div id="wachtrij" class="wachtrij" role="status" hidden></div>
 
   <main>
     <div id="raster" class="raster" role="grid" aria-labelledby="maand"></div>
@@ -43,6 +47,53 @@
   </main>
 
   <div id="details" class="details" role="dialog" aria-modal="false" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <dialog id="bewerkDialoog">
+    <form id="bewerkForm" novalidate>
+      <h2 id="fKop">Nieuw item</h2>
+      <label for="fTitel">Titel</label>
+      <input id="fTitel" type="text" autocomplete="off" placeholder="Bijv. Studiedag RV">
+      <div class="velden">
+        <div>
+          <label for="fDatum" id="fDatumLabel">Datum</label>
+          <input id="fDatum" type="date">
+        </div>
+        <div id="fTotVeld">
+          <label for="fTot">t/m <span class="zacht">(optioneel)</span></label>
+          <input id="fTot" type="date">
+        </div>
+        <div id="fTijdVeld">
+          <label for="fTijd">Tijd <span class="zacht">(optioneel)</span></label>
+          <input id="fTijd" type="text" placeholder="13:00 of 13:00-15:00" autocomplete="off">
+        </div>
+      </div>
+      <div class="velden">
+        <div>
+          <label for="fSoort">Soort</label>
+          <select id="fSoort">
+            <option value="activiteit">Activiteit</option>
+            <option value="overleg">Vast overleg</option>
+          </select>
+        </div>
+        <label class="vink"><input type="checkbox" id="fHeleWeek"> Hele week (geen vaste dag)</label>
+        <label class="vink"><input type="checkbox" id="fRood"> Markeer als nieuw (rood)</label>
+      </div>
+      <p id="fVerspreid" class="uitleg" hidden>Dit item staat in Excel op losse dagen ("of"). Na opslaan wordt het één reeks van begin t/m eind.</p>
+      <div class="voorbeeldblok">
+        <span class="zacht">Zo komt het in Excel:</span>
+        <div id="fVoorbeeld" class="voorbeeld">…</div>
+        <div id="fWaar" class="zacht"></div>
+      </div>
+      <p id="fFout" class="fout" hidden></p>
+      <div class="knoppen">
+        <button type="button" id="fVerwijder" class="knop gevaar" hidden>Verwijderen</button>
+        <span class="vul"></span>
+        <button type="button" id="fAnnuleer" class="knop">Annuleren</button>
+        <button type="submit" class="knop hoofd">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="instellingen">
     <form method="dialog" id="instellingenForm">
@@ -50,7 +101,8 @@
       <label for="link">Link naar de jaarplanning (Excel op SharePoint)</label>
       <input id="link" type="url" required placeholder="https://….sharepoint.com/…/Doc.aspx?sourcedoc=…">
       <p class="uitleg">Open het bestand in Excel Online en kopieer het adres uit de adresbalk. De link blijft alleen in je
-        eigen browser; de extensie leest het bestand met je eigen SharePoint-inlog en verandert er niets aan.</p>
+        eigen browser; de extensie leest het bestand met je eigen SharePoint-inlog en past het alleen aan als jij iets
+        toevoegt of wijzigt.</p>
       <p id="linkFout" class="fout" hidden></p>
       <div class="knoppen">
         <button type="button" id="annuleer" class="knop">Annuleren</button>
@@ -62,6 +114,8 @@
   <script src="lib/xlsx.js"></script>
   <script src="lib/planning.js"></script>
   <script src="lib/bron.js"></script>
+  <script src="lib/bewerk.js"></script>
+  <script src="lib/opslaan.js"></script>
   <script src="kalender.js"></script>
 </body>
 </html>

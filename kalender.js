@@ -1,11 +1,15 @@
-/* Maandkalender van de jaarplanning. Alleen lezen (versie 1).
+/* Maandkalender van de jaarplanning, met bewerken.
  *
- * Opslag:
- *  - chrome.storage.local `bron`  { link }           : link naar het Excel-bestand, opgeschoond (alleen site + bestands-ID,
- *                                                     geen share-code) en alleen op deze computer (niet gesynct)
- *  - chrome.storage.local `cache` { tijd, meta, data } : laatst opgehaalde planning, zodat de kalender meteen iets toont
+ * Opslag (alleen op deze computer):
+ *  - chrome.storage.local `bron`     { link }             : link naar het Excel-bestand, opgeschoond (site + bestands-ID)
+ *  - chrome.storage.local `cache`    { link, tijd, meta, data } : laatst opgehaalde planning, zodat de kalender meteen iets toont
  *  - chrome.storage.local `weergave` { overleg, alleenNieuw }
+ *  - chrome.storage.local `wachtrij` [ bewerking ]        : wijzigingen die nog naar Excel moeten
  * Namen uit de planning blijven op deze computer; er gaat niets naar een andere plek dan SharePoint.
+ *
+ * Bewerken: elke wijziging gaat eerst in de wachtrij en wordt meteen (als "wacht op Excel") in de kalender getoond.
+ * De wachtrij schrijft één voor één naar Excel (Opslaan.voerUit). Heeft iemand de planning open in Excel Online, dan
+ * houdt SharePoint het bestand op slot (423) en probeert de wachtrij het elke minuut opnieuw.
  */
 (() => {
   'use strict';
@@ -17,6 +21,8 @@
   const TIJD = new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit' });
   const DAG_KORT = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short' });
   const VERVERS_NA = 5 * 60 * 1000;
+  const OPNIEUW_NA = 60 * 1000;
+  const OPNIEUW_CODES = ['VERGRENDELD', 'CONFLICT', 'NETWERK', 'SERVER'];
 
   const staat = {
     bron: null,          // { link, site, id | pad }
@@ -27,8 +33,12 @@
     overleg: true,
     alleenNieuw: false,
     zoek: '',
-    bezig: false,
+    bezig: false,        // ophalen of opslaan loopt
+    wachtrij: [],        // [{ id, soort, v?, item?, rood?, terug?, omschrijving, status: 'wacht'|'slot'|'mislukt', fout? }]
+    laatste: null,       // { terug, omschrijving } van de laatst opgeslagen wijziging (ongedaan maken)
+    bewerk: null,        // item dat in het formulier staat (null = nieuw)
   };
+  let opnieuwTimer = null, toastTimer = null;
 
   /* ---------- datumhulpjes (UTC, als 'jjjj-mm-dd') ---------- */
   const vandaag = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -41,10 +51,11 @@
     return d.toISOString().slice(0, 10);
   }
   const maandagVan = s => plus(s, -Planning.dagVanWeek(s));
+  const dagenTussen = (a, b) => Math.round((alsDatum(b) - alsDatum(a)) / 86400000);
 
   /* ---------- opstarten ---------- */
   async function start() {
-    const { bron, cache, weergave } = await chrome.storage.local.get(['bron', 'cache', 'weergave']);
+    const { bron, cache, weergave, wachtrij } = await chrome.storage.local.get(['bron', 'cache', 'weergave', 'wachtrij']);
     if (weergave) { staat.overleg = weergave.overleg !== false; staat.alleenNieuw = !!weergave.alleenNieuw; }
     $('toonOverleg').checked = staat.overleg;
     $('alleenNieuw').checked = staat.alleenNieuw;
@@ -55,9 +66,10 @@
     if (cache && cache.data && staat.bron && cache.link === staat.bron.link) {
       staat.planning = cache.data; staat.meta = cache.meta; staat.tijd = cache.tijd;
     }
+    staat.wachtrij = Array.isArray(wachtrij) ? wachtrij : [];
     teken();
     if (!staat.bron) openInstellingen();
-    else vernieuw();
+    else { await vernieuw(); verwerk(); }
   }
 
   function maandUitAdres() {
@@ -69,28 +81,36 @@
     $('vorige').onclick = () => naarMaand(volgendeMaand(staat.maand, -1));
     $('volgende').onclick = () => naarMaand(volgendeMaand(staat.maand, 1));
     $('vandaag').onclick = () => naarMaand(maandStart(vandaag()));
-    $('vernieuw').onclick = () => vernieuw();
+    $('vernieuw').onclick = async () => { await vernieuw(); verwerk(); };
+    $('nieuwKnop').onclick = () => openFormulier(null, { datum: maandStart(staat.maand) === maandStart(vandaag()) ? vandaag() : staat.maand });
     $('instellingenKnop').onclick = openInstellingen;
     $('toonOverleg').onchange = e => { staat.overleg = e.target.checked; bewaarWeergave(); teken(); };
     $('alleenNieuw').onchange = e => { staat.alleenNieuw = e.target.checked; bewaarWeergave(); teken(); };
     $('zoek').oninput = e => { staat.zoek = e.target.value.trim().toLowerCase(); teken(); };
     $('annuleer').onclick = () => $('instellingen').close();
     $('instellingenForm').onsubmit = slaInstellingenOp;
+    koppelFormulier();
     document.addEventListener('keydown', e => {
-      // niet tijdens typen (zoeken, instellingen); wel na een klik op een vinkje
-      if (e.target.closest('input[type=search], input[type=url], input[type=text], dialog, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      // niet tijdens typen (zoeken, formulieren); wel na een klik op een vinkje
+      if (e.target.closest('input[type=search], input[type=url], input[type=text], input[type=date], select, dialog, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'ArrowLeft') $('vorige').click();
       else if (e.key === 'ArrowRight') $('volgende').click();
       else if (e.key === 't' || e.key === 'T') $('vandaag').click();
+      else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); $('nieuwKnop').click(); }
       else if (e.key === 'Escape') sluitDetails();
     });
     document.addEventListener('click', e => {
       if (!$('details').hidden && !e.target.closest('#details, .item')) sluitDetails();
     });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && staat.bron && Date.now() - staat.tijd > VERVERS_NA) vernieuw();
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState !== 'visible' || !staat.bron) return;
+      if (Date.now() - staat.tijd > VERVERS_NA) await vernieuw();
+      verwerk();
     });
     window.addEventListener('resize', sluitDetails);
+    window.addEventListener('beforeunload', e => {
+      if (staat.wachtrij.some(o => o.status !== 'mislukt')) { e.preventDefault(); e.returnValue = ''; }
+    });
   }
 
   function naarMaand(m) {
@@ -113,10 +133,8 @@
     try {
       const { buffer, meta } = await Bron.haal(staat.bron);
       const planning = await Planning.leesBestand(buffer);
-      staat.planning = planning; staat.meta = meta; staat.tijd = Date.now();
-      await chrome.storage.local.set({ cache: { link: staat.bron.link, tijd: staat.tijd, meta, data: planning } });
+      await zetPlanning(planning, meta);
       melding(null);
-      teken();
     } catch (e) {
       const code = e.code || (e.message === 'GEEN_PLANNING' ? 'GEEN_PLANNING' : /ZIP/.test(e.message) ? 'BESTAND' : 'ONBEKEND');
       const tekst = {
@@ -132,6 +150,13 @@
       $('vernieuw').classList.remove('draait');
       zetStatus();
     }
+  }
+
+  async function zetPlanning(planning, meta) {
+    staat.planning = planning; staat.tijd = Date.now();
+    if (meta) staat.meta = meta;
+    await chrome.storage.local.set({ cache: { link: staat.bron.link, tijd: staat.tijd, meta: staat.meta, data: planning } });
+    teken();
   }
 
   function wanneer(t) {
@@ -163,13 +188,181 @@
     m.hidden = false;
   }
 
+  function toast(tekst, actie) {
+    const t = $('toast');
+    t.replaceChildren(document.createTextNode(tekst));
+    if (actie) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'knop klein'; b.textContent = actie.tekst;
+      b.onclick = () => { t.hidden = true; actie.doe(); };
+      t.append(b);
+    }
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 10000);
+  }
+
+  /* ---------- wachtrij ---------- */
+  async function bewaarWachtrij() {
+    await chrome.storage.local.set({ wachtrij: staat.wachtrij });
+    tekenWachtrij();
+  }
+
+  async function zetInRij(op) {
+    op.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    op.status = 'wacht';
+    staat.wachtrij.push(op);
+    await bewaarWachtrij();
+    sluitDetails();
+    teken();
+    verwerk();
+  }
+
+  function bewerkingVoor(op) {
+    switch (op.soort) {
+      case 'toevoegen': return (d, p) => Bewerk.voegToe(d, p, op.v);
+      case 'wijzigen': return (d, p) => Bewerk.wijzig(d, p, op.item, op.v);
+      case 'verwijderen': return (d, p) => Bewerk.verwijder(d, p, op.item);
+      case 'kleur': return (d, p) => Bewerk.kleur(d, p, op.item, op.rood);
+      case 'terug': return Opslaan.terugBewerking(op.terug);
+      default: throw new Error('Onbekende bewerking ' + op.soort);
+    }
+  }
+
+  async function verwerk() {
+    if (staat.bezig || !staat.bron) return;
+    const open = () => staat.wachtrij.filter(o => o.status !== 'mislukt');
+    if (!open().length) { tekenWachtrij(); return; }
+    staat.bezig = true;
+    clearTimeout(opnieuwTimer);
+    $('vernieuw').classList.add('draait');
+    zetStatus('Opslaan in Excel…');
+    let wachten = false;
+    try {
+      for (const op of open()) {
+        try {
+          const uit = await Opslaan.voerUit(staat.bron, bewerkingVoor(op));
+          staat.wachtrij = staat.wachtrij.filter(o => o !== op);
+          if (uit.terug) {
+            staat.laatste = op.soort === 'terug' ? null : { terug: uit.terug, omschrijving: op.omschrijving };
+            await zetPlanning(uit.planning);
+            toast((op.soort === 'terug' ? 'Ongedaan gemaakt: ' : 'Opgeslagen in Excel: ') + op.omschrijving,
+              staat.laatste ? { tekst: 'Ongedaan maken', doe: maakOngedaan } : null);
+          }
+          await bewaarWachtrij();
+        } catch (e) {
+          console.error('[Jaarplanning RV] opslaan', op.soort, e);
+          if (OPNIEUW_CODES.includes(e.code)) {
+            op.status = 'slot'; op.fout = e.code === 'VERGRENDELD'
+              ? 'De planning is open in Excel (bij jou of een collega). Opslaan gebeurt vanzelf zodra hij dicht is.'
+              : e.message + ' Ik probeer het zo opnieuw.';
+            wachten = true;
+            await bewaarWachtrij();
+            break; // volgorde bewaren: de rest wacht ook
+          }
+          if (e.code === 'INLOG' || e.code === 'GEEN_RECHT') {
+            op.status = 'slot'; op.fout = e.message; wachten = true;
+            await bewaarWachtrij();
+            melding(e.message, 'fout', e.code, { tekst: 'Open SharePoint', href: Bron.excelLink(staat.bron) });
+            break;
+          }
+          op.status = 'mislukt'; op.fout = e.message || String(e);
+          await bewaarWachtrij();
+        }
+      }
+    } finally {
+      staat.bezig = false;
+      $('vernieuw').classList.remove('draait');
+      zetStatus();
+      teken();
+      if (wachten) opnieuwTimer = setTimeout(verwerk, OPNIEUW_NA);
+    }
+  }
+
+  function maakOngedaan() {
+    if (!staat.laatste) return;
+    const { terug, omschrijving } = staat.laatste;
+    staat.laatste = null;
+    zetInRij({ soort: 'terug', terug, omschrijving });
+  }
+
+  function tekenWachtrij() {
+    const balk = $('wachtrij');
+    const rij = staat.wachtrij;
+    if (!rij.length) { balk.hidden = true; return; }
+    balk.hidden = false;
+    balk.replaceChildren();
+    const open = rij.filter(o => o.status !== 'mislukt'), mis = rij.filter(o => o.status === 'mislukt');
+    const kop = document.createElement('div');
+    kop.className = 'wachtrij-kop';
+    const slot = open.find(o => o.status === 'slot');
+    kop.textContent = open.length
+      ? `${open.length} ${open.length === 1 ? 'wijziging wacht' : 'wijzigingen wachten'} op Excel. ` + (slot ? slot.fout : 'Bezig met opslaan…')
+      : `${mis.length} ${mis.length === 1 ? 'wijziging kon' : 'wijzigingen konden'} niet worden opgeslagen.`;
+    if (open.length && slot) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'knop klein'; b.textContent = 'Nu proberen';
+      b.onclick = () => verwerk();
+      kop.append(b);
+    }
+    balk.append(kop);
+    const ul = document.createElement('ul');
+    for (const op of rij) {
+      const li = document.createElement('li');
+      li.className = op.status;
+      li.textContent = op.omschrijving + (op.status === 'mislukt' ? ' — ' + op.fout : '');
+      if (op.status !== 'wacht' || !staat.bezig) {
+        const weg = document.createElement('button');
+        weg.type = 'button'; weg.className = 'knop klein'; weg.textContent = 'Weggooien';
+        weg.title = 'Deze wijziging niet meer opslaan';
+        weg.onclick = async () => { staat.wachtrij = staat.wachtrij.filter(o => o !== op); await bewaarWachtrij(); teken(); };
+        li.append(weg);
+      }
+      ul.append(li);
+    }
+    balk.append(ul);
+  }
+
+  /* Wat de kalender toont: de planning plus de wijzigingen die nog in de wachtrij staan. */
+  function zichtbareItems() {
+    const p = staat.planning;
+    const verborgen = new Set(), extra = [], aangepast = new Map();
+    for (const op of staat.wachtrij) {
+      if (op.status === 'mislukt') continue;
+      if (op.soort === 'toevoegen') extra.push(spookVan(op.v, op));
+      else if (op.soort === 'wijzigen') { verborgen.add(op.item.id); extra.push(spookVan(op.v, op)); }
+      else if (op.soort === 'verwijderen') aangepast.set(op.item.id, { weg: true, wacht: true });
+      else if (op.soort === 'kleur') aangepast.set(op.item.id, { nieuw: op.rood, wacht: true });
+    }
+    const uit = [];
+    for (const it of p.items) {
+      if (verborgen.has(it.id)) continue;
+      uit.push(aangepast.has(it.id) ? { ...it, ...aangepast.get(it.id) } : it);
+    }
+    return uit.concat(extra);
+  }
+
+  function spookVan(v, op) {
+    const datums = [];
+    if (!v.heleWeek && v.datum) for (let d = v.datum; d <= (v.tot || v.datum) && datums.length < 60; d = plus(d, 1)) datums.push(d);
+    let origineel = v.titel;
+    try { origineel = Bewerk.regelTekst(v); } catch { /* toon de titel */ }
+    return {
+      id: 'wacht:' + op.id, spook: true, wacht: true, soort: v.soort === 'overleg' ? 'overleg' : 'activiteit',
+      datums, heleWeek: !!v.heleWeek, tijd: v.tijd || null, titel: v.titel, origineel, nieuw: !!v.rood, let_op: [],
+      week: v.heleWeek ? v.week : maandagVan(v.datum), bron: { cel: '', regels: [] },
+    };
+  }
+
   /* ---------- tekenen ---------- */
   function teken() {
     const eerste = staat.maand;
     $('maand').textContent = MAAND.format(alsDatum(eerste));
     $('openExcel').href = staat.bron ? Bron.excelLink(staat.bron) : '#';
     $('openExcel').setAttribute('aria-disabled', String(!staat.bron));
-    zetStatus();
+    $('nieuwKnop').setAttribute('aria-disabled', String(!staat.planning));
+    if (!staat.bezig) zetStatus();
+    tekenWachtrij();
 
     const raster = $('raster'), leeg = $('leeg');
     raster.replaceChildren();
@@ -186,7 +379,7 @@
     const weekOp = new Map(p.weken.map(w => [w.maandag, w]));
     const standaardKleur = meestVoorkomend(p.weken.map(w => w.kleur).filter(Boolean));
     const opDag = new Map(), heleWeek = new Map();
-    for (const it of p.items) {
+    for (const it of zichtbareItems()) {
       if (it.soort === 'overleg' && !staat.overleg) continue;
       if (staat.alleenNieuw && !it.nieuw) continue;
       if (it.heleWeek) { push(heleWeek, it.week, it); continue; }
@@ -212,15 +405,32 @@
         const cel = document.createElement('div');
         cel.className = 'cel dag' + (d.slice(0, 7) !== eerste.slice(0, 7) ? ' buiten' : '') + (i >= 5 ? ' weekend' : '') + (d === nu ? ' vandaag' : '');
         cel.setAttribute('role', 'gridcell');
+        cel.dataset.datum = d;
         if (bijzonder) cel.style.setProperty('--dagkleur', zacht(w.kleur));
         const nr = document.createElement('span');
         nr.className = 'dagnr'; nr.textContent = String(+d.slice(8));
         nr.title = DAG_LANG.format(alsDatum(d));
-        cel.append(nr, lijst(sorteer(opDag.get(d) || [])));
+        const kop = document.createElement('div');
+        kop.className = 'celkop';
+        kop.append(nr);
+        if (w) {
+          kop.append(plusKnop('Nieuw item op ' + DAG_LANG.format(alsDatum(d)), () => openFormulier(null, { datum: d })));
+          maakDoel(cel, { datum: d });
+          cel.ondblclick = e => { if (!e.target.closest('.item, button')) openFormulier(null, { datum: d }); };
+        }
+        cel.append(kop, lijst(sorteer(opDag.get(d) || [])));
         raster.append(cel);
       }
     }
     raster.style.gridTemplateRows = `auto repeat(${rijen}, minmax(110px, 1fr))`;
+  }
+
+  function plusKnop(label, doe) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'plus'; b.title = label; b.setAttribute('aria-label', label);
+    b.innerHTML = '<svg viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></svg>';
+    b.onclick = e => { e.stopPropagation(); doe(); };
+    return b;
   }
 
   function weekCel(w, ma, items) {
@@ -239,7 +449,10 @@
     nr.textContent = 'Week ' + w.nr;
     const per = document.createElement('small'); per.textContent = w.periode;
     nr.append(per);
-    cel.append(nr);
+    const kop = document.createElement('div');
+    kop.className = 'celkop';
+    kop.append(nr, plusKnop('Nieuw item voor de hele week ' + w.nr, () => openFormulier(null, { heleWeek: true, week: w.id, datum: w.maandag })));
+    cel.append(kop);
     if (w.lesweek) { const l = document.createElement('div'); l.className = 'lesweek'; l.textContent = w.lesweek; cel.append(l); }
     if (w.thema) {
       const t = document.createElement('div');
@@ -253,6 +466,7 @@
       cel.append(t);
     }
     cel.append(lijst(items));
+    maakDoel(cel, { heleWeek: true, week: w.id });
     return cel;
   }
 
@@ -266,19 +480,67 @@
   function itemKnop(it) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'item ' + it.soort + (it.nieuw ? ' nieuw' : '') + (it.heleWeek ? ' heleweek' : '') + (it.let_op.length ? ' letop' : '');
+    b.className = 'item ' + it.soort + (it.nieuw ? ' nieuw' : '') + (it.heleWeek ? ' heleweek' : '') + (it.let_op.length ? ' letop' : '')
+      + (it.wacht ? ' wacht' : '') + (it.weg ? ' weg' : '');
     const titel = it.titel || it.origineel.trim();
     if (staat.zoek && (titel + ' ' + it.origineel).toLowerCase().includes(staat.zoek)) b.classList.add('treffer');
     if (it.tijd) { const t = document.createElement('span'); t.className = 'tijd'; t.textContent = it.tijd; b.append(t); }
     b.append(titel);
-    b.title = it.origineel.trim() + (it.nieuw ? '\n(nieuw)' : '') + (it.let_op.length ? '\nLet op: ' + it.let_op.join(', ') : '');
+    b.title = it.origineel.trim() + (it.nieuw ? '\n(nieuw)' : '') + (it.let_op.length ? '\nLet op: ' + it.let_op.join(', ') : '')
+      + (it.wacht ? '\n(wacht op Excel)' : '');
     b.onclick = e => { e.stopPropagation(); toonDetails(it, b); };
+    if (!it.wacht) {
+      b.draggable = true;
+      b.ondragstart = e => {
+        e.dataTransfer.setData('text/x-jaarplanning-item', it.id);
+        e.dataTransfer.effectAllowed = 'move';
+        sluitDetails();
+        document.body.classList.add('slepen');
+      };
+      b.ondragend = () => document.body.classList.remove('slepen');
+    }
     return b;
+  }
+
+  /* Neerzetten op een dag (of de weekkolom) = item verplaatsen. */
+  function maakDoel(cel, doel) {
+    cel.ondragover = e => {
+      if (!e.dataTransfer.types.includes('text/x-jaarplanning-item')) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move'; cel.classList.add('doel');
+    };
+    cel.ondragleave = () => cel.classList.remove('doel');
+    cel.ondrop = e => {
+      cel.classList.remove('doel');
+      const id = e.dataTransfer.getData('text/x-jaarplanning-item');
+      const it = staat.planning.items.find(x => x.id === id);
+      if (!it) return;
+      e.preventDefault();
+      verplaats(it, doel);
+    };
+  }
+
+  function verplaats(it, doel) {
+    const v = Bewerk.waardenVan(it);
+    if (doel.heleWeek) {
+      if (it.heleWeek && it.week === doel.week) return;
+      Object.assign(v, { heleWeek: true, week: doel.week, datum: doel.week, tot: null });
+    } else {
+      if (!it.heleWeek && it.datums[0] === doel.datum) return;
+      const lengte = v.tot && v.datum ? dagenTussen(v.datum, v.tot) : 0;
+      Object.assign(v, { heleWeek: false, datum: doel.datum, tot: lengte ? plus(doel.datum, lengte) : null });
+    }
+    v.rood = true; // gewijzigd = rood (afspraak)
+    try { Bewerk.regelTekst(v); } catch (e) { toast(e.message); return; }
+    zetInRij({ soort: 'wijzigen', item: kaal(it), v, omschrijving: `${titelVan(it)} verplaatst naar ${doel.heleWeek ? 'de hele week' : DAG_KORT.format(alsDatum(doel.datum))}` });
   }
 
   function sorteer(items) {
     return items.slice().sort((a, b) => (a.soort === b.soort ? 0 : a.soort === 'overleg' ? 1 : -1) || (a.tijd || '99').localeCompare(b.tijd || '99', 'nl', { numeric: true }));
   }
+
+  const titelVan = it => '"' + (it.titel || it.origineel.trim()).slice(0, 40) + '"';
+  /* Alleen wat de bewerking nodig heeft, zonder verwijzingen (gaat in chrome.storage). */
+  const kaal = it => ({ id: it.id, week: it.week, soort: it.soort, datums: it.datums, heleWeek: it.heleWeek, tijd: it.tijd, titel: it.titel, origineel: it.origineel, nieuw: it.nieuw, bron: it.bron, let_op: [] });
 
   /* ---------- details ---------- */
   function toonDetails(it, knop) {
@@ -291,8 +553,9 @@
     h.textContent = it.titel || it.origineel.trim();
     if (it.nieuw) h.className = 'nieuw';
     d.append(sluit, h);
-    if (it.nieuw || it.let_op.length) {
+    if (it.nieuw || it.let_op.length || it.wacht) {
       const p = document.createElement('div');
+      if (it.wacht) p.insertAdjacentHTML('beforeend', `<span class="label wacht">${it.weg ? 'wordt weggehaald' : 'wacht op Excel'}</span>`);
       if (it.nieuw) p.insertAdjacentHTML('beforeend', '<span class="label nieuw">nieuw</span>');
       for (const l of it.let_op) { const s = document.createElement('span'); s.className = 'label letop'; s.textContent = l; p.append(s); }
       d.append(p);
@@ -304,13 +567,27 @@
     rij('Tijd', it.tijd);
     rij('Soort', it.soort === 'overleg' ? 'Vast overleg' : 'Activiteit');
     rij('Week', w ? `Week ${w.nr} · ${w.periode}${w.lesweek ? ' · ' + w.lesweek : ''}` : '');
-    rij('In Excel', `Cel ${it.bron.cel}, regel ${it.bron.regels.map(r => r + 1).join(' en ')}`);
+    if (!it.spook) rij('In Excel', `Cel ${it.bron.cel}, regel ${it.bron.regels.map(r => r + 1).join(' en ')}`);
     d.append(dl);
     const pre = document.createElement('pre'); pre.textContent = it.origineel; d.append(pre);
+
+    const knoppen = document.createElement('div');
+    knoppen.className = 'detailknoppen';
+    if (!it.wacht) {
+      const bewerk = document.createElement('button');
+      bewerk.type = 'button'; bewerk.className = 'knop hoofd'; bewerk.textContent = 'Bewerken';
+      bewerk.onclick = () => { sluitDetails(); openFormulier(it); };
+      const kleur = document.createElement('button');
+      kleur.type = 'button'; kleur.className = 'knop'; kleur.textContent = it.nieuw ? 'Maak zwart' : 'Maak rood';
+      kleur.title = it.nieuw ? 'Niet meer nieuw: de regel wordt zwart in Excel' : 'Markeer als nieuw: de regel wordt rood in Excel';
+      kleur.onclick = () => zetInRij({ soort: 'kleur', item: kaal(it), rood: !it.nieuw, omschrijving: `${titelVan(it)} ${it.nieuw ? 'zwart' : 'rood'} gemaakt` });
+      knoppen.append(bewerk, kleur);
+    }
     const a = document.createElement('a');
-    a.className = 'knop'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open deze cel in Excel';
-    a.href = Bron.excelLink(staat.bron, staat.planning.blad, it.bron.cel);
-    d.append(a);
+    a.className = 'knop'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = it.spook ? 'Open in Excel' : 'Open cel in Excel';
+    a.href = Bron.excelLink(staat.bron, staat.planning.blad, it.spook ? null : it.bron.cel);
+    knoppen.append(a);
+    d.append(knoppen);
 
     d.hidden = false;
     const r = knop.getBoundingClientRect(), bw = d.offsetWidth, bh = d.offsetHeight;
@@ -321,6 +598,95 @@
     sluit.focus();
   }
   function sluitDetails() { $('details').hidden = true; }
+
+  /* ---------- formulier (nieuw / bewerken) ---------- */
+  function koppelFormulier() {
+    const f = $('bewerkForm');
+    for (const el of f.elements) el.addEventListener('input', voorbeeld);
+    $('fHeleWeek').addEventListener('change', () => { zetHeleWeek(); voorbeeld(); });
+    $('fAnnuleer').onclick = () => $('bewerkDialoog').close();
+    $('fVerwijder').onclick = () => {
+      const it = staat.bewerk;
+      if (!it || !confirm(`${titelVan(it)} weghalen uit de jaarplanning?`)) return;
+      $('bewerkDialoog').close();
+      zetInRij({ soort: 'verwijderen', item: kaal(it), omschrijving: `${titelVan(it)} weggehaald` });
+    };
+    f.onsubmit = e => {
+      e.preventDefault();
+      const v = leesFormulier();
+      try { Bewerk.regelTekst(v); } catch (err) { fout(err.message); return; }
+      if (!v.heleWeek && !weekVan(v.datum)) { fout('Die datum valt niet in een week van de planning.'); return; }
+      if (!v.heleWeek && v.tot && v.tot < v.datum) { fout('De einddatum ligt voor de begindatum.'); return; }
+      if (!v.heleWeek && v.tot && maandagVan(v.tot) !== maandagVan(v.datum)) { fout('Een item over meer dagen moet binnen één week vallen (zo staat het ook in Excel).'); return; }
+      $('bewerkDialoog').close();
+      const it = staat.bewerk;
+      const titel = '"' + v.titel.slice(0, 40) + '"';
+      if (it) zetInRij({ soort: 'wijzigen', item: kaal(it), v, omschrijving: `${titel} gewijzigd` });
+      else zetInRij({ soort: 'toevoegen', v, omschrijving: `${titel} toegevoegd` });
+    };
+  }
+
+  const weekVan = datum => datum && staat.planning.weken.find(w => w.maandag === maandagVan(datum));
+
+  function openFormulier(item, start = {}) {
+    if (!staat.planning) return;
+    staat.bewerk = item;
+    const v = item ? Bewerk.waardenVan(item) : { titel: '', datum: start.datum || vandaag(), tot: null, tijd: '', soort: 'activiteit', heleWeek: !!start.heleWeek, week: start.week || null, rood: true };
+    if (item) v.rood = true; // gewijzigd = rood (afspraak); uitvinken mag
+    $('fKop').textContent = item ? 'Item bewerken' : 'Nieuw item';
+    $('fTitel').value = v.titel;
+    $('fSoort').value = v.soort;
+    $('fHeleWeek').checked = !!v.heleWeek;
+    $('fDatum').value = v.heleWeek ? (v.week || v.datum || '') : (v.datum || '');
+    $('fTot').value = v.tot || '';
+    $('fTijd').value = v.tijd || '';
+    $('fRood').checked = v.rood;
+    $('fVerwijder').hidden = !item;
+    $('fVerspreid').hidden = !(item && v.verspreid);
+    zetHeleWeek();
+    fout(null);
+    voorbeeld();
+    $('bewerkDialoog').showModal();
+    $('fTitel').focus();
+  }
+
+  function zetHeleWeek() {
+    const hw = $('fHeleWeek').checked;
+    $('fDatumLabel').textContent = hw ? 'Week van' : 'Datum';
+    $('fTotVeld').hidden = hw;
+    $('fTijdVeld').hidden = false;
+  }
+
+  function leesFormulier() {
+    const heleWeek = $('fHeleWeek').checked;
+    const datum = $('fDatum').value || null;
+    const w = weekVan(datum);
+    return {
+      titel: $('fTitel').value, soort: $('fSoort').value, heleWeek,
+      datum, tot: heleWeek ? null : ($('fTot').value || null), tijd: $('fTijd').value.trim(),
+      week: heleWeek ? (w ? w.id : null) : null, rood: $('fRood').checked,
+    };
+  }
+
+  function voorbeeld() {
+    const v = leesFormulier();
+    const el = $('fVoorbeeld');
+    try {
+      const tekst = Bewerk.regelTekst(v);
+      const w = weekVan(v.datum);
+      el.textContent = tekst;
+      el.className = 'voorbeeld' + (v.rood ? ' nieuw' : '');
+      $('fWaar').textContent = w ? `Komt in week ${w.nr} (${w.periode}), cel ${v.soort === 'overleg' ? w.cellen.overleg : w.cellen.activiteiten}` : 'Deze datum valt niet in de planning.';
+    } catch (e) {
+      el.textContent = '…'; el.className = 'voorbeeld';
+      $('fWaar').textContent = '';
+    }
+  }
+
+  function fout(tekst) {
+    $('fFout').hidden = !tekst;
+    $('fFout').textContent = tekst || '';
+  }
 
   /* ---------- instellingen ---------- */
   function openInstellingen() {
@@ -341,7 +707,11 @@
     const anders = !staat.bron || staat.bron.link !== link;
     staat.bron = { link, ...bron };
     await chrome.storage.local.set({ bron: { link } });
-    if (anders) { staat.planning = null; staat.tijd = 0; teken(); vernieuw(); }
+    if (anders) {
+      staat.planning = null; staat.tijd = 0; staat.wachtrij = []; staat.laatste = null;
+      await bewaarWachtrij();
+      teken(); await vernieuw();
+    }
   }
 
   /* ---------- hulpjes ---------- */

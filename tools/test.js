@@ -12,8 +12,8 @@ const zlib = require('zlib');
 const fs = require('fs');
 
 const ext = path.resolve(__dirname, '..');
-for (const f of ['lib/xlsx.js', 'lib/planning.js', 'lib/bron.js']) require(path.join(ext, f));
-const { Xlsx, Planning, Bron } = globalThis;
+for (const f of ['lib/xlsx.js', 'lib/planning.js', 'lib/bron.js', 'lib/bewerk.js', 'lib/opslaan.js']) require(path.join(ext, f));
+const { Xlsx, Planning, Bron, Bewerk, Opslaan } = globalThis;
 
 let fouten = 0, goed = 0;
 function check(naam, ok, extra) {
@@ -172,6 +172,120 @@ async function deel1() {
   return buf;
 }
 
+/* ---------- deel 1b: bewerken ---------- */
+
+const alsAb = b => (b instanceof ArrayBuffer ? b : b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+
+/* Alle cellen als tekst + kleur per stuk, om te zien wat er buiten de bewerkte cel veranderd is. */
+async function celKaart(ab) {
+  const wb = await Xlsx.leesWerkboek(ab);
+  const uit = {};
+  for (const naam of wb.bladen) {
+    const b = await wb.blad(naam);
+    for (const c of Object.values(b.cellen)) uit[naam + '!' + c.ref] = JSON.stringify([c.stukken, c.vul, c.getal]);
+  }
+  return uit;
+}
+async function verschil(a, b) {
+  const x = await celKaart(a), y = await celKaart(b);
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter(k => x[k] !== y[k]).sort();
+}
+
+async function deel1b(xlsx) {
+  console.log('Deel 1b: bewerken');
+  const ab = alsAb(xlsx);
+  const p0 = await Planning.leesBestand(ab);
+  const zoekIn = (p, stuk) => p.items.find(i => i.origineel.includes(stuk));
+
+  // regeltekst zoals collega's schrijven
+  gelijk('regeltekst activiteit', Bewerk.regelTekst({ titel: ' Taart  eten ', datum: '2026-08-26', tijd: '10.00', soort: 'activiteit' }), 'wo 26-8 10:00 Taart eten');
+  gelijk('regeltekst overleg', Bewerk.regelTekst({ titel: 'Koffieoverleg', datum: '2026-08-25', soort: 'overleg' }), 'di Koffieoverleg');
+  gelijk('regeltekst reeks', Bewerk.regelTekst({ titel: 'Kamp', datum: '2026-08-26', tot: '2026-08-28', soort: 'activiteit' }), 'wo 26-8 t/m vr 28-8 Kamp');
+  gelijk('regeltekst hele week', Bewerk.regelTekst({ titel: 'Formulier', heleWeek: true }), 'Formulier');
+  let fout = null; try { Bewerk.regelTekst({ titel: 'x', datum: '2026-08-26', tijd: 'morgen' }); } catch (e) { fout = e.code; }
+  gelijk('foute tijd geweigerd', fout, 'INVOER');
+
+  // 1. toevoegen tussen bestaande regels, rood
+  let doc = await Bewerk.open(ab, p0.blad);
+  const r1 = Bewerk.voegToe(doc, p0, { titel: 'Taart eten', datum: '2026-08-26', tijd: '10:00', soort: 'activiteit', rood: true });
+  let b1 = await doc.bouw();
+  let p1 = await Planning.leesBestand(b1);
+  gelijk('toegevoegd in de goede cel', r1.cel, 'B7');
+  const taart = zoekIn(p1, 'Taart eten');
+  gelijk('nieuw item gelezen', taart && [taart.datums, taart.tijd, taart.titel, taart.nieuw], [['2026-08-26'], '10:00', 'Taart eten', true]);
+  gelijk('na de regel van dezelfde dag', taart.bron.regels, [6]);
+  gelijk('alleen B7 veranderd', await verschil(ab, b1), ['PLANNING & ZO!B7']);
+  gelijk('andere items in B7 hetzelfde', p1.items.filter(i => i.bron.cel === 'B7' && i !== taart).map(i => [i.datums, i.titel, i.nieuw]), p0.items.filter(i => i.bron.cel === 'B7').map(i => [i.datums, i.titel, i.nieuw]));
+  const zip1 = await Xlsx.unzip(b1), zip0 = await Xlsx.unzip(ab);
+  check('andere bestanden in de zip onveranderd', (await Promise.all(zip0.namen.filter(n => !/sheet1|sharedStrings/.test(n)).map(async n => (await zip0.tekst(n)) === (await zip1.tekst(n))))).every(Boolean));
+  gelijk('zelfde bestanden in dezelfde volgorde', zip1.namen, zip0.namen);
+
+  // 2. hele week bovenaan een cel waar al een weekitem staat: mag niet aan elkaar plakken
+  doc = await Bewerk.open(ab, p0.blad);
+  Bewerk.voegToe(doc, p0, { titel: 'Rooster maken', heleWeek: true, week: '2026-08-31', soort: 'activiteit', rood: false });
+  let p2 = await Planning.leesBestand(await doc.bouw());
+  gelijk('weekitem los', [zoekIn(p2, 'Rooster maken').titel, zoekIn(p2, 'Formulier').titel], ['Rooster maken', 'Formulier invullen (1 okt)']);
+
+  // 3. cel die niet bestaat (B14) en rij die niet bestaat (rij 15)
+  doc = await Bewerk.open(ab, p0.blad);
+  Bewerk.voegToe(doc, p0, { titel: 'Sneeuwballen', datum: '2026-12-22', soort: 'activiteit', rood: true });
+  Bewerk.voegToe(doc, p0, { titel: 'Oliebollenoverleg', datum: '2026-12-29', soort: 'overleg', rood: false });
+  const b3 = await doc.bouw();
+  const p3 = await Planning.leesBestand(b3);
+  gelijk('nieuwe cel B14', [zoekIn(p3, 'Sneeuwballen').bron.cel, zoekIn(p3, 'Sneeuwballen').datums], ['B14', ['2026-12-22']]);
+  gelijk('nieuwe rij 15', [zoekIn(p3, 'Oliebollen').bron.cel, zoekIn(p3, 'Oliebollen').datums, zoekIn(p3, 'Oliebollen').soort], ['C15', ['2026-12-29'], 'overleg']);
+  const sheet3 = await (await Xlsx.unzip(b3)).tekst('xl/worksheets/sheet1.xml');
+  check('rijen en cellen op volgorde', /<row r="14"><c r="B14"[^>]*>.*?<\/c><c r="C14"/.test(sheet3) && /<\/row><row r="15"><c r="C15"/.test(sheet3), sheet3.slice(sheet3.indexOf('<row r="14"'), sheet3.indexOf('<row r="14"') + 200));
+
+  // 4. weghalen (item over twee regels), kleur, wijzigen naar een andere week
+  doc = await Bewerk.open(ab, p0.blad);
+  Bewerk.verwijder(doc, p0, zoekIn(p0, 'Taartproeverij'));
+  Bewerk.kleur(doc, p0, zoekIn(p0, 'Vliegerdag'), false);
+  Bewerk.wijzig(doc, p0, zoekIn(p0, 'Koffie met'), { ...Bewerk.waardenVan(zoekIn(p0, 'Koffie met')), datum: '2026-09-08', rood: true });
+  const b4 = await doc.bouw();
+  const p4 = await Planning.leesBestand(b4);
+  check('weggehaald', !zoekIn(p4, 'Taartproeverij') && !zoekIn(p4, 'Keukenploeg'));
+  gelijk('zwart gemaakt', zoekIn(p4, 'Vliegerdag').nieuw, false);
+  gelijk('verplaatst naar andere week, rood', [zoekIn(p4, 'Koffie met').bron.cel, zoekIn(p4, 'Koffie met').datums, zoekIn(p4, 'Koffie met').tijd, zoekIn(p4, 'Koffie met').nieuw], ['D7', ['2026-09-08'], '11:15', true]);
+  gelijk('fietsenstalling houdt zijn dag (tijd-regel)', zoekIn(p4, 'Fietsenstalling').datums, ['2026-08-24']);
+  gelijk('alleen B7 en D7 veranderd', await verschil(ab, b4), ['PLANNING & ZO!B7', 'PLANNING & ZO!D7']);
+
+  // 5. item intussen veranderd in Excel
+  doc = await Bewerk.open(ab, p0.blad);
+  fout = null;
+  try { Bewerk.verwijder(doc, p0, { ...zoekIn(p0, 'Vliegerdag'), origineel: 'do 27-8 Iets anders' }); } catch (e) { fout = e.code; }
+  gelijk('veranderd item niet aangeraakt', fout, 'VERANDERD');
+  // regel is verschoven (iemand zette er een regel boven): op tekst toch gevonden
+  doc = await Bewerk.open(b1 instanceof ArrayBuffer ? b1 : alsAb(b1), p0.blad);
+  Bewerk.verwijder(doc, p0, zoekIn(p0, 'Vliegerdag'));
+  check('verschoven regel op tekst gevonden', !zoekIn(await Planning.leesBestand(await doc.bouw()), 'Vliegerdag'));
+
+  // 6. opslaan met nagebootste SharePoint: eerst iemand anders tussendoor (412), dan goed; daarna ongedaan maken
+  let bestand = ab, versie = 1, eersteKeer = true, digestGevraagd = 0;
+  const bron = Bron.leesLink('https://voorbeeld.sharepoint.com/:x:/r/teams/Team/_layouts/15/Doc.aspx?sourcedoc=%7B11111111-2222-3333-4444-555555555555%7D');
+  const nepFetch = async (url, init = {}) => {
+    const antwoord = (status, body, type) => new Response(body, { status, headers: { 'content-type': type || 'application/json' } });
+    if (url.endsWith('/_api/contextinfo')) { digestGevraagd++; return antwoord(200, JSON.stringify({ FormDigestValue: 'digest' })); }
+    if (url.endsWith('/$value') && init.method === 'POST') {
+      if (init.headers['X-HTTP-Method'] !== 'PUT' || init.headers['X-RequestDigest'] !== 'digest') return antwoord(400, '');
+      if (init.headers['If-Match'] !== `"v${versie}"`) return antwoord(412, '');
+      if (eersteKeer) { eersteKeer = false; versie++; return antwoord(412, ''); } // collega sloeg net op
+      bestand = alsAb(Buffer.from(init.body)); versie++;
+      return antwoord(204, null);
+    }
+    if (url.endsWith('/$value')) return antwoord(200, bestand, 'application/octet-stream');
+    return antwoord(200, JSON.stringify({ ETag: `"v${versie}"`, TimeLastModified: '2026-08-20T10:00:00Z' }));
+  };
+  const uit = await Opslaan.voerUit(bron, (d, p) => Bewerk.voegToe(d, p, { titel: 'Taart eten', datum: '2026-08-26', soort: 'activiteit', rood: true }), { fetch: nepFetch });
+  gelijk('opgeslagen na een conflict', [versie, digestGevraagd, !!zoekIn(await Planning.leesBestand(bestand), 'Taart eten')], [3, 2, true]);
+  gelijk('ongedaan-maken-info', uit.cellen, ['B7']);
+  await Opslaan.voerUit(bron, Opslaan.terugBewerking(uit.terug), { fetch: nepFetch });
+  gelijk('ongedaan gemaakt: zelfde cellen als eerst', await verschil(ab, bestand), []);
+  fout = null;
+  try { await Opslaan.voerUit(bron, Opslaan.terugBewerking(uit.terug), { fetch: nepFetch }); } catch (e) { fout = e.code; }
+  gelijk('twee keer ongedaan maken kan niet', fout, 'VERANDERD');
+}
+
 /* ---------- deel 2: de extensie in Chromium ---------- */
 
 async function deel2(xlsx) {
@@ -188,13 +302,24 @@ async function deel2(xlsx) {
   try {
     let modus = 'goed';
     const verzoeken = [];
+    let huidig = xlsx, versie = 1, uploads = 0;
     await ctx.route('https://voorbeeld.sharepoint.com/**', r => {
-      const url = r.request().url();
+      const req = r.request(), url = req.url();
       verzoeken.push(url);
       if (modus === 'inlog') return r.fulfill({ status: 200, contentType: 'text/html', body: '<html>Aanmelden</html>' });
-      if (url.includes('/$value')) return r.fulfill({ status: 200, contentType: 'application/octet-stream', body: xlsx });
-      return r.fulfill({ status: 200, contentType: 'application/json;odata=nometadata', body: JSON.stringify({ Name: 'Planning.xlsx', TimeLastModified: '2026-08-20T10:00:00Z', ETag: '"{x},1"' }) });
+      if (url.endsWith('/_api/contextinfo')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ FormDigestValue: 'digest' }) });
+      if (url.includes('/$value') && req.method() === 'POST') {
+        const h = req.headers();
+        if (modus === 'slot') return r.fulfill({ status: 423, body: '' });
+        if (h['x-http-method'] !== 'PUT' || h['x-requestdigest'] !== 'digest') return r.fulfill({ status: 400, body: '' });
+        if (h['if-match'] !== `"{x},${versie}"`) return r.fulfill({ status: 412, body: '' });
+        huidig = req.postDataBuffer(); versie++; uploads++;
+        return r.fulfill({ status: 204, body: '' });
+      }
+      if (url.includes('/$value')) return r.fulfill({ status: 200, contentType: 'application/octet-stream', body: huidig });
+      return r.fulfill({ status: 200, contentType: 'application/json;odata=nometadata', body: JSON.stringify({ Name: 'Planning.xlsx', TimeLastModified: '2026-08-20T10:00:00Z', ETag: `"{x},${versie}"` }) });
     });
+    const inExcel = async stuk => (await Planning.leesBestand(alsAb(huidig))).items.find(i => i.origineel.includes(stuk));
     // Alles wat niet nagebootst is, mag niet het internet op
     await ctx.route(u => !/^https:\/\/voorbeeld\.sharepoint\.com\//.test(u.href) && /^https?:/.test(u.href), r => { verzoeken.push('GEBLOKKEERD ' + r.request().url()); r.abort(); });
 
@@ -204,7 +329,7 @@ async function deel2(xlsx) {
     const page = await ctx.newPage();
     const consoleFouten = [];
     page.on('pageerror', e => consoleFouten.push(String(e)));
-    page.on('console', m => { if (m.type() === 'error' && !/Jaarplanning RV/.test(m.text())) consoleFouten.push(m.text()); });
+    page.on('console', m => { if (m.type() === 'error' && !/Jaarplanning RV/.test(m.text()) && !/status of 423/.test(m.text())) consoleFouten.push(m.text()); }); // 423 = nagebootst slot
 
     // Eerste keer: geen link -> instellingen open
     await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
@@ -254,10 +379,95 @@ async function deel2(xlsx) {
     gelijk('zoeken markeert', await page.locator('.item.treffer').count(), 1);
     await page.fill('#zoek', '');
 
+    // ---------- bewerken ----------
+    await page.click('#vorige');
+    page.on('dialog', d => d.accept());
+    // Nieuw item via de plus op 26 augustus
+    await page.hover('.cel.dag[data-datum="2026-08-26"]');
+    await page.click('.cel.dag[data-datum="2026-08-26"] .plus');
+    await page.waitForSelector('#bewerkDialoog[open]');
+    gelijk('formulier: datum ingevuld', await page.inputValue('#fDatum'), '2026-08-26');
+    check('formulier: rood staat standaard aan', await page.isChecked('#fRood'));
+    await page.fill('#fTitel', 'Taart eten');
+    await page.fill('#fTijd', '10.00');
+    gelijk('voorbeeld van de regel', (await page.textContent('#fVoorbeeld')).trim(), 'wo 26-8 10:00 Taart eten');
+    check('voorbeeld zegt welke cel', (await page.textContent('#fWaar')).includes('cel B7'));
+    await page.click('#bewerkForm button[type=submit]');
+    await page.waitForSelector('#toast:not([hidden])');
+    check('melding opgeslagen', (await page.textContent('#toast')).includes('Opgeslagen in Excel'), await page.textContent('#toast'));
+    const taart = await inExcel('Taart eten');
+    gelijk('in Excel: rood op 26-8 om 10:00', taart && [taart.bron.cel, taart.datums, taart.tijd, taart.nieuw], ['B7', ['2026-08-26'], '10:00', true]);
+    check('in de kalender, niet meer wachtend', await page.locator('.cel.dag[data-datum="2026-08-26"] .item:not(.wacht)', { hasText: 'Taart eten' }).count() === 1);
+    // Het geschreven bestand moet strikte XML zijn (zoals Excel het leest)
+    const xmlFouten = await page.evaluate(async b64 => {
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      const zip = await Xlsx.unzip(bytes.buffer);
+      const uit = [];
+      for (const n of zip.namen) if (/\.(xml|rels)$/.test(n)) {
+        const doc = new DOMParser().parseFromString(await zip.tekst(n), 'application/xml');
+        if (doc.querySelector('parsererror')) uit.push(n);
+      }
+      return uit;
+    }, Buffer.from(huidig).toString('base64'));
+    gelijk('geschreven XML is geldig', xmlFouten, []);
+
+    // Ongedaan maken via de melding
+    await page.click('#toast button');
+    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Ongedaan gemaakt'));
+    check('ongedaan gemaakt in Excel', !(await inExcel('Taart eten')));
+    gelijk('bestand weer als eerst', await verschil(alsAb(xlsx), alsAb(huidig)), []);
+
+    // Excel open bij iemand: wachtrij, item zichtbaar als wachtend, later vanzelf opgeslagen
+    modus = 'slot';
+    await page.click('#nieuwKnop');
+    await page.fill('#fDatum', '2026-08-27');
+    await page.fill('#fTitel', 'Picknick');
+    await page.click('#bewerkForm button[type=submit]');
+    await page.waitForFunction(() => /open in Excel/.test(document.querySelector('#wachtrij').textContent));
+    check('wachtend item in de kalender', await page.locator('.cel.dag[data-datum="2026-08-27"] .item.wacht', { hasText: 'Picknick' }).count() === 1);
+    check('wachtrij bewaard', (await page.evaluate(() => chrome.storage.local.get('wachtrij').then(x => x.wachtrij.length))) === 1);
+    modus = 'goed';
+    await page.click('#wachtrij button:has-text("Nu proberen")');
+    await page.waitForSelector('#wachtrij', { state: 'hidden' });
+    check('na het slot opgeslagen', !!(await inExcel('Picknick')));
+
+    // Slepen naar een andere dag = verplaatsen (en rood)
+    await page.dragAndDrop('.item:has-text("Plantjes water geven")', '.cel.dag[data-datum="2026-08-28"]');
+    await page.waitForFunction(() => /verplaatst/.test(document.querySelector('#toast').textContent));
+    const plant = await inExcel('Plantjes');
+    gelijk('versleept naar 28-8, rood, tijd behouden', plant && [plant.datums, plant.tijd, plant.nieuw], [['2026-08-28'], '09:00', true]);
+
+    // Bewerken via de details; maak zwart; verwijderen
+    await page.click('.item:has-text("Vliegerdag")');
+    await page.click('#details button:has-text("Maak zwart")');
+    await page.waitForFunction(() => /zwart gemaakt/.test(document.querySelector('#toast').textContent));
+    gelijk('zwart gemaakt in Excel', (await inExcel('Vliegerdag')).nieuw, false);
+    await page.click('.item:has-text("Vliegerdag")');
+    await page.click('#details button:has-text("Bewerken")');
+    await page.waitForSelector('#bewerkDialoog[open]');
+    gelijk('bewerken: titel ingevuld', await page.inputValue('#fTitel'), 'Vliegerdag');
+    check('bewerken: gewijzigd = rood', await page.isChecked('#fRood'));
+    await page.fill('#fTitel', 'Vliegerfeest');
+    await page.click('#bewerkForm button[type=submit]');
+    await page.waitForFunction(() => /gewijzigd/.test(document.querySelector('#toast').textContent));
+    const vf = await inExcel('Vliegerfeest');
+    gelijk('gewijzigd in Excel', vf && [vf.datums, vf.nieuw, !(await inExcel('Vliegerdag'))], [['2026-08-27'], true, true]);
+    await page.click('.item:has-text("Vliegerfeest")');
+    await page.click('#details button:has-text("Bewerken")');
+    await page.click('#fVerwijder');
+    await page.waitForFunction(() => /weggehaald/.test(document.querySelector('#toast').textContent));
+    check('verwijderd uit Excel', !(await inExcel('Vliegerfeest')));
+    gelijk('alleen B7 aangepast over alle bewerkingen', await verschil(alsAb(xlsx), alsAb(huidig)), ['PLANNING & ZO!B7']);
+
     if (process.env.SCHERMAFDRUK) {
       await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
       await page.waitForSelector('.item');
       await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'kalender-test.png') });
+      await page.click('.item:has-text("Fietsenstalling")');
+      await page.click('#details button:has-text("Bewerken")');
+      await page.waitForSelector('#bewerkDialoog[open]');
+      await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'formulier-test.png') });
+      await page.click('#fAnnuleer');
     }
 
     // Niet ingelogd: melding, oude versie blijft staan
@@ -267,6 +477,7 @@ async function deel2(xlsx) {
     check('melding bij geen inlog', (await page.textContent('#melding')).includes('[INLOG]'), await page.textContent('#melding'));
     check('oude versie blijft zichtbaar', await page.locator('.item').count() > 0);
 
+    check('verborgen melding is echt weg', await page.evaluate(() => getComputedStyle(document.querySelector('#toast')).display === 'none' || !document.querySelector('#toast').hidden));
     gelijk('geen fouten in de console', consoleFouten, []);
   } finally {
     await ctx.close();
@@ -276,7 +487,8 @@ async function deel2(xlsx) {
 (async () => {
   try {
     const xlsx = await deel1();
-    await deel2(xlsx);
+    await deel1b(xlsx);
+    if (!process.argv.includes('--snel')) await deel2(xlsx);
   } catch (e) {
     fouten++;
     console.log('  FOUT: ' + (e && e.stack || e));

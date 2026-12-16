@@ -9,7 +9,9 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   collega's of studenten) in de repo, ook niet in tests. Tests maken hun eigen nep-xlsx (`tools/test.js`).
 - De link naar het bestand staat alleen in `chrome.storage.local` (`bron.link`, opgeschoond tot site + bestands-ID, geen
   share-code; niet gesynct via het Chrome-account), nooit in de code.
-- Versie 1 is **alleen lezen**. Schrijven komt pas na een test op een kopie, met akkoord van de gebruiker.
+- Bewerken (0.2.0) schrijft naar het echte bestand. Testen op de echte planning mag (gebruiker: versiegeschiedenis is het
+  vangnet), maar testregels herkenbaar maken ("TEST … (mag weg)") en direct weer weghalen. Het bestand **niet** zelf in
+  Excel Online openen: dat slaat weergave-wijzigingen op als nieuwe versie en zet een slot.
 - Versie ophogen alleen bij codewijzigingen: fix = 0.x.Y, nieuwe functie = 0.X.0. Voor elke push `node tools/test.js`
   (deel 2 met Playwright uit een tijdelijke map via `NODE_PATH`).
 
@@ -35,6 +37,22 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   SharePoint-REST `GetFileById('guid')` (meta: TimeLastModified, ETag) en `/$value`, met `credentials: 'include'`
   (eigen inlog, `host_permissions` `https://*.sharepoint.com/*`). Fouten als `BronFout` met code INLOG, NIET_GEVONDEN,
   NETWERK, SERVER. HTML in plaats van een zip = niet ingelogd. `excelLink(bron, blad, cel)` met `activeCell='blad'!cel`.
+- `lib/bewerk.js` (`Bewerk`): één cel gericht aanpassen in de xlsx. Cel = regels, regel = stukken `{ t, rpr }` (ruwe
+  `<rPr>`, dus rood/zwart per regel blijft staan). Gewijzigde cel krijgt een nieuwe `<si>` achteraan sharedStrings
+  (uniqueCount+1; de oude blijft als wees staan, Excel ruimt die op), de cel wordt `<c r s t="s"><v>n</v></c>`; lege cel =
+  `<c r s/>`; ontbrekende cel/rij wordt op kolom-/rijvolgorde ingevoegd. Nieuwe tekst krijgt de letter van de cel
+  (font -> rPr, `name` -> `rFont`) met `color rgb FFFF0000` (rood) of `FF000000` (zwart). Het enter-teken hoort bij het
+  eind van de vorige regel (zoals Excel). `regelTekst` schrijft in de stijl van de planning: "wo 4-11 14:00 Titel",
+  overleg "di Titel", reeks "wo 26-8 t/m vr 28-8 Titel", hele week alleen de titel. Bewerkingen `voegToe` / `verwijder` /
+  `kleur` / `wijzig` (= verwijder + voegToe, ook naar een andere week). **Elke bewerking controleert zichzelf** door de cel
+  opnieuw te lezen met Planning: alle andere items in de cel moeten gelijk blijven en het nieuwe item moet er zo staan;
+  anders een andere plek proberen (na de laatste regel van die dag, met/zonder lege regel, onderaan, bovenaan) of weigeren
+  (`PLAATSING`). Item terugvinden op regelnummer + tekst, anders op tekst als die één keer voorkomt, anders `VERANDERD`.
+  Weghalen van een item met daaronder een tijdregel ("13:00 …") zet de datum voor die tijdregel.
+- `lib/opslaan.js` (`Opslaan.voerUit`): vers ophalen (ETag) -> bewerking -> controle (nieuw bestand leesbaar, zelfde weken,
+  alle items buiten de aangepaste cellen gelijk) -> `Bron.schrijf` (POST `/_api/contextinfo` voor de digest, dan POST
+  `/$value` met `X-HTTP-Method: PUT` en `If-Match`). 412 = één keer opnieuw vanaf vers. Geeft `terug { voor, na }` per cel
+  voor ongedaan maken (`terugBewerking`: alleen als de cel nog precies `na` is).
 - `kalender.html/.css/.js`: maandraster (kolom Week + ma t/m zo, weekend smaller). Weekkolom: weeknummer, periode,
   lesweek, thema (rode stukken rood), items voor de hele week; achtergrond = kleur uit Excel. Dagen krijgen een zachte
   tint als de week een andere kleur heeft dan de meest voorkomende (vakantie, finish, eindweek). Overleggen grijs.
@@ -42,12 +60,27 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   Schakelaars Overleggen / Alleen nieuw (`chrome.storage.local.weergave`), zoeken markeert. `activeCell` in de Excel-link gecontroleerd op het echte bestand (2026-12-16): Excel Online opent op die cel. Pijltjes = maand, T = vandaag,
   Esc = details dicht. `?maand=jjjj-mm` in het adres. Laatste versie in `chrome.storage.local.cache` (direct tonen),
   vernieuwt bij openen en als het tabblad na 5 min weer zichtbaar wordt.
+  **Bewerken:** knop Nieuw (N), plus per dag (en dubbelklik) en per week (hele week), Bewerken / Maak zwart / Maak rood
+  in de details, Verwijderen in het formulier, slepen naar een dag of de weekkolom = verplaatsen. Het formulier toont hoe
+  de regel in Excel komt en in welke cel. Nieuw en gewijzigd = standaard rood (afspraak gebruiker), uitvinken mag.
+  Alles gaat via de **wachtrij** (`chrome.storage.local.wachtrij`, overleeft sluiten): meteen getoond als "wacht op
+  Excel" (◷), daarna één voor één opgeslagen. VERGRENDELD/CONFLICT/NETWERK/SERVER/INLOG = elke minuut opnieuw (en bij
+  terugkomen op het tabblad, knop "Nu proberen"); andere fouten = "mislukt" met reden en Weggooien. Melding onderaan
+  met "Ongedaan maken" voor de laatste wijziging (gaat ook via de wachtrij). Waarschuwing bij sluiten als er nog iets wacht.
 
 ## Gemeten (2026-12-16)
 - Het bestand heeft de bladen "JAARPLANNING RV" (4 periodes x 12 weken, kolommen B-M, blokken op rij 3, 10, 17, 24) en
   "Checklist". Rijen 7/14/21/28 activiteiten, 8/15/22/29 overleg. Maandagen zijn echte Excel-datums.
-- SharePoint-REST met de cookies van de gebruiker werkt (GET, vanaf de SharePoint-pagina zelf). Dat het ook vanaf de
-  extensiepagina werkt (`credentials: 'include'` met host-permissie) is nog niet in de echte Chrome gecontroleerd.
-- **Aanname, niet gemeten:** Graph/Office.js kunnen geen rood en zwart in één cel schrijven. Plan voor bewerken
-  (versie 2): de xlsx-XML gericht aanpassen en terugzetten met ETag-controle. Eerst beide testen op een kopie
-  (ook de vergrendeling door Excel Online).
+- Lezen vanaf de extensiepagina (`credentials: 'include'` met host-permissie) werkt in de echte Chrome (gebruiker, 0.1.0).
+- **Schrijven** (gemeten op de echte planning, vanaf de SharePoint-pagina zelf): contextinfo + POST `/$value` met
+  If-Match werkt; een testregel in I7 kwam rood in Excel, alle andere cellen bleven gelijk, Excel Online opende het
+  bestand normaal (gebruiker gecontroleerd). Ongedaan maken zette alle cellen exact terug (versie 102).
+- **Slot:** zolang iemand (ook de gebruiker zelf) het bestand open heeft in Excel Online geeft de PUT **423**
+  (`LockedByUser` gevuld). Na sluiten was het slot binnen een minuut weg. Daarom de wachtrij (keuze gebruiker).
+  Samenwerken in Excel Online zelf gaat via de sessie van Excel Online; een los bestand vervangen kan dan niet.
+- SharePoint werkt bij elke upload zelf `customXml/item3.xml` + `itemProps3.xml` bij en verandert de volgorde in de zip;
+  dat is normaal.
+- **Nog niet gemeten:** schrijven vanaf de extensiepagina (Origin `chrome-extension://`). Weigert SharePoint dat (403 of
+  een digest-fout), dan de POST met een SharePoint-Origin laten lopen (declarativeNetRequest) of via een SharePoint-tab.
+- **Aanname, niet gemeten:** Graph/Office.js (schrijven in de live Excel-sessie, ook als het bestand open is) kunnen geen
+  rood en zwart in één cel zetten. Uitzoeken als de wachtrij in de praktijk te vaak vastzit.
