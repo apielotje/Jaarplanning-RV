@@ -29,7 +29,8 @@
     planning: null,      // { blad, weken, items, periodes, problemen }
     meta: null,
     tijd: 0,
-    maand: null,         // 'jjjj-mm-01'
+    weergave: 'maand',   // 'week' | 'maand' | 'periode' | 'jaar'
+    datum: null,         // 'jjjj-mm-dd': de dag waar de weergave omheen staat
     overleg: true,
     alleenNieuw: false,
     zoek: '',
@@ -56,10 +57,13 @@
   /* ---------- opstarten ---------- */
   async function start() {
     const { bron, cache, weergave, wachtrij } = await chrome.storage.local.get(['bron', 'cache', 'weergave', 'wachtrij']);
-    if (weergave) { staat.overleg = weergave.overleg !== false; staat.alleenNieuw = !!weergave.alleenNieuw; }
+    if (weergave) {
+      staat.overleg = weergave.overleg !== false; staat.alleenNieuw = !!weergave.alleenNieuw;
+      if (WEERGAVEN[weergave.weergave]) staat.weergave = weergave.weergave;
+    }
     $('toonOverleg').checked = staat.overleg;
     $('alleenNieuw').checked = staat.alleenNieuw;
-    staat.maand = maandUitAdres() || maandStart(vandaag());
+    leesAdres();
     koppel();
 
     if (bron && bron.link) staat.bron = { link: bron.link, ...Bron.leesLink(bron.link) };
@@ -72,17 +76,25 @@
     else { await vernieuw(); verwerk(); }
   }
 
-  function maandUitAdres() {
-    const m = /[?&]maand=(\d{4}-\d{2})/.exec(location.search);
-    return m ? m[1] + '-01' : null;
+  /* Adres: ?weergave=week&datum=2026-08-24, of (oud) ?maand=2026-08. */
+  function leesAdres() {
+    const q = new URLSearchParams(location.search);
+    const oud = /^\d{4}-\d{2}$/.exec(q.get('maand') || '');
+    if (oud) { staat.weergave = 'maand'; staat.datum = oud[0] + '-01'; return; }
+    if (WEERGAVEN[q.get('weergave')]) staat.weergave = q.get('weergave');
+    staat.datum = /^\d{4}-\d{2}-\d{2}$/.test(q.get('datum') || '') ? q.get('datum') : vandaag();
   }
 
   function koppel() {
-    $('vorige').onclick = () => naarMaand(volgendeMaand(staat.maand, -1));
-    $('volgende').onclick = () => naarMaand(volgendeMaand(staat.maand, 1));
-    $('vandaag').onclick = () => naarMaand(maandStart(vandaag()));
+    $('vorige').onclick = () => stap(-1);
+    $('volgende').onclick = () => stap(1);
+    $('vandaag').onclick = () => naar(vandaag());
+    for (const b of document.querySelectorAll('#weergaven button')) b.onclick = () => kiesWeergave(b.dataset.w);
     $('vernieuw').onclick = async () => { await vernieuw(); verwerk(); };
-    $('nieuwKnop').onclick = () => openFormulier(null, { datum: maandStart(staat.maand) === maandStart(vandaag()) ? vandaag() : staat.maand });
+    $('nieuwKnop').onclick = () => {
+      const b = bereik();
+      openFormulier(null, { datum: b && b.bevat(vandaag()) ? vandaag() : (b ? b.eersteDag : staat.datum) });
+    };
     $('instellingenKnop').onclick = openInstellingen;
     $('toonOverleg').onchange = e => { staat.overleg = e.target.checked; bewaarWeergave(); teken(); };
     $('alleenNieuw').onchange = e => { staat.alleenNieuw = e.target.checked; bewaarWeergave(); teken(); };
@@ -97,6 +109,7 @@
       else if (e.key === 'ArrowRight') $('volgende').click();
       else if (e.key === 't' || e.key === 'T') $('vandaag').click();
       else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); $('nieuwKnop').click(); }
+      else if (TOETS[e.key.toLowerCase()]) kiesWeergave(TOETS[e.key.toLowerCase()]);
       else if (e.key === 'Escape') sluitDetails();
     });
     document.addEventListener('click', e => {
@@ -113,16 +126,118 @@
     });
   }
 
-  function naarMaand(m) {
-    staat.maand = m;
-    history.replaceState(null, '', '?maand=' + m.slice(0, 7));
+  function naar(datum) {
+    staat.datum = datum;
+    history.replaceState(null, '', `?weergave=${staat.weergave}&datum=${datum}`);
     sluitDetails();
     teken();
   }
 
-  function bewaarWeergave() {
-    chrome.storage.local.set({ weergave: { overleg: staat.overleg, alleenNieuw: staat.alleenNieuw } });
+  function kiesWeergave(w) {
+    if (!WEERGAVEN[w] || w === staat.weergave) return;
+    // Blijf in de buurt: de week van vandaag als die in beeld is, anders de eerste week in beeld die in de planning staat.
+    const b = bereik(), p = staat.planning;
+    const inPlanning = p && b.rijen.find(r => r.ma && p.weken.some(x => x.maandag === r.ma));
+    const anker = b.bevat(vandaag()) ? vandaag() : inPlanning ? inPlanning.ma : b.eersteDag;
+    staat.weergave = w;
+    teken.gescrold = false;
+    bewaarWeergave();
+    naar(anker);
   }
+
+  /* Vorige/volgende: een week, een maand of een periode verder; het schooljaar staat in één bestand. */
+  function stap(n) {
+    const p = staat.planning;
+    if (staat.weergave === 'week') naar(plus(maandagVan(staat.datum), 7 * n));
+    else if (staat.weergave === 'maand') naar(volgendeMaand(staat.datum, n));
+    else if (staat.weergave === 'periode' && p) {
+      const lijst = periodesVan(p);
+      const i = lijst.findIndex(x => x.naam === periodeVan(p, staat.datum).naam) + n;
+      if (i >= 0 && i < lijst.length) naar(lijst[i].weken[0].maandag);
+    }
+  }
+
+  function bewaarWeergave() {
+    chrome.storage.local.set({ weergave: { overleg: staat.overleg, alleenNieuw: staat.alleenNieuw, weergave: staat.weergave } });
+  }
+
+  /* ---------- weergaven ---------- */
+  const WEERGAVEN = { week: 'Week', maand: 'Maand', periode: 'Periode', jaar: 'Schooljaar' };
+  const TOETS = { w: 'week', m: 'maand', p: 'periode', j: 'jaar' };
+
+  /* Periodes in volgorde, elk met zijn weken (op datum). */
+  function periodesVan(p) {
+    const uit = [];
+    for (const w of p.weken.slice().sort((a, b) => a.maandag.localeCompare(b.maandag))) {
+      let x = uit.find(q => q.naam === w.periode);
+      if (!x) uit.push(x = { naam: w.periode, weken: [] });
+      x.weken.push(w);
+    }
+    return uit;
+  }
+
+  /* De periode van een datum; valt die buiten de planning, dan de eerstvolgende (of de laatste). */
+  function periodeVan(p, datum) {
+    const lijst = periodesVan(p), ma = maandagVan(datum);
+    return lijst.find(x => x.weken.some(w => w.maandag === ma))
+      || lijst.find(x => x.weken[0].maandag > ma) || lijst[lijst.length - 1];
+  }
+
+  /* Wat er getekend wordt: rijen (een week of een kopje), de titel en welke dagen "erbij" horen. */
+  function bereik() {
+    const p = staat.planning, d = staat.datum;
+    const metGaten = weken => {
+      const rijen = [];
+      weken.forEach((w, i) => {
+        const gat = i ? dagenTussen(weken[i - 1].maandag, w.maandag) / 7 - 1 : 0;
+        if (gat > 0) rijen.push({ kop: `${gat} ${gat === 1 ? 'week' : 'weken'} niet in de planning`, gat: true });
+        rijen.push({ ma: w.maandag });
+      });
+      return rijen;
+    };
+    const vanTot = (a, b) => `${DAG_KORT.format(alsDatum(a))} – ${DAG_KORT.format(alsDatum(b))} ${b.slice(0, 4)}`;
+    if (staat.weergave === 'week') {
+      const ma = maandagVan(d), w = p && p.weken.find(x => x.maandag === ma);
+      return {
+        rijen: [{ ma }], eersteDag: ma, bevat: x => maandagVan(x) === ma, buiten: () => false,
+        titel: (w ? `Week ${w.nr} · ` : '') + vanTot(ma, plus(ma, 6)),
+      };
+    }
+    if (staat.weergave === 'maand' || !p || !p.weken.length) {
+      const eerste = maandStart(d), laatste = plus(volgendeMaand(eerste, 1), -1), rijen = [];
+      for (let ma = maandagVan(eerste); ma <= laatste; ma = plus(ma, 7)) rijen.push({ ma });
+      return {
+        rijen, eersteDag: eerste, bevat: x => x.slice(0, 7) === eerste.slice(0, 7), buiten: x => x.slice(0, 7) !== eerste.slice(0, 7),
+        titel: MAAND.format(alsDatum(eerste)),
+      };
+    }
+    if (staat.weergave === 'periode') {
+      const per = periodeVan(p, d), ws = per.weken, eind = plus(ws[ws.length - 1].maandag, 6);
+      return {
+        rijen: metGaten(ws), eersteDag: ws[0].maandag, bevat: x => x >= ws[0].maandag && x <= eind, buiten: () => false,
+        titel: `${hoofdletter(per.naam)} · week ${ws[0].nr} – ${ws[ws.length - 1].nr}`, sub: vanTot(ws[0].maandag, eind),
+      };
+    }
+    // schooljaar: alle weken, met een kopje per periode
+    const rijen = [];
+    let eerste = null, laatste = null;
+    for (const per of periodesVan(p)) {
+      rijen.push({ kop: hoofdletter(per.naam) + ` · week ${per.weken[0].nr} – ${per.weken[per.weken.length - 1].nr}` });
+      if (laatste) {
+        const gat = dagenTussen(laatste, per.weken[0].maandag) / 7 - 1;
+        if (gat > 0) rijen.splice(rijen.length - 1, 0, { kop: `${gat} ${gat === 1 ? 'week' : 'weken'} niet in de planning`, gat: true });
+      }
+      rijen.push(...metGaten(per.weken));
+      eerste = eerste || per.weken[0].maandag;
+      laatste = per.weken[per.weken.length - 1].maandag;
+    }
+    const eind = plus(laatste, 6);
+    return {
+      rijen, eersteDag: eerste, bevat: x => x >= eerste && x <= eind, buiten: () => false,
+      titel: `Schooljaar ${eerste.slice(0, 4)}-${eind.slice(0, 4)}`, sub: vanTot(eerste, eind),
+    };
+  }
+  const hoofdletter = s => s.charAt(0).toUpperCase() + s.slice(1);
 
   /* ---------- ophalen ---------- */
   async function vernieuw() {
@@ -356,8 +471,16 @@
 
   /* ---------- tekenen ---------- */
   function teken() {
-    const eerste = staat.maand;
-    $('maand').textContent = MAAND.format(alsDatum(eerste));
+    const b = bereik();
+    $('maand').textContent = b.titel;
+    $('maand').title = b.sub || '';
+    document.body.dataset.weergave = staat.weergave;
+    for (const k of document.querySelectorAll('#weergaven button')) k.setAttribute('aria-pressed', String(k.dataset.w === staat.weergave));
+    const kan = staat.weergave !== 'jaar';
+    $('vorige').disabled = $('volgende').disabled = !kan;
+    const eenheid = { week: 'week', maand: 'maand', periode: 'periode', jaar: '' }[staat.weergave];
+    $('vorige').title = kan ? `Vorige ${eenheid} (←)` : 'Het schooljaar staat helemaal in beeld';
+    $('volgende').title = kan ? `Volgende ${eenheid} (→)` : 'Het schooljaar staat helemaal in beeld';
     $('openExcel').href = staat.bron ? Bron.excelLink(staat.bron) : '#';
     $('openExcel').setAttribute('aria-disabled', String(!staat.bron));
     $('nieuwKnop').setAttribute('aria-disabled', String(!staat.planning));
@@ -392,23 +515,35 @@
       raster.append(k);
     }
 
-    const laatste = plus(volgendeMaand(eerste, 1), -1);
     const nu = vandaag();
-    let rijen = 0;
-    for (let ma = maandagVan(eerste); ma <= laatste; ma = plus(ma, 7)) {
-      rijen++;
+    const hoogte = { week: 'minmax(320px, 1fr)', maand: 'minmax(110px, 1fr)', periode: 'minmax(96px, auto)', jaar: 'minmax(72px, auto)' }[staat.weergave];
+    const sjabloon = ['auto'];
+    for (const rij of b.rijen) {
+      if (rij.kop) {
+        const k = document.createElement('div');
+        k.className = 'tussenkop' + (rij.gat ? ' gat' : '');
+        k.textContent = rij.kop;
+        k.setAttribute('role', 'row');
+        raster.append(k);
+        sjabloon.push('auto');
+        continue;
+      }
+      const ma = rij.ma;
+      sjabloon.push(hoogte);
       const w = weekOp.get(ma);
       const bijzonder = w && w.kleur && w.kleur !== standaardKleur;
       raster.append(weekCel(w, ma, heleWeek.get(ma) || []));
       for (let i = 0; i < 7; i++) {
         const d = plus(ma, i);
         const cel = document.createElement('div');
-        cel.className = 'cel dag' + (d.slice(0, 7) !== eerste.slice(0, 7) ? ' buiten' : '') + (i >= 5 ? ' weekend' : '') + (d === nu ? ' vandaag' : '');
+        cel.className = 'cel dag' + (b.buiten(d) ? ' buiten' : '') + (i >= 5 ? ' weekend' : '') + (d === nu ? ' vandaag' : '');
         cel.setAttribute('role', 'gridcell');
         cel.dataset.datum = d;
         if (bijzonder) cel.style.setProperty('--dagkleur', zacht(w.kleur));
         const nr = document.createElement('span');
-        nr.className = 'dagnr'; nr.textContent = String(+d.slice(8));
+        nr.className = 'dagnr';
+        // buiten de maandweergave: bij maandag en de 1e de maand erbij, anders zie je niet waar je bent
+        nr.textContent = staat.weergave !== 'maand' && (i === 0 || d.endsWith('-01')) ? DAG_KORT.format(alsDatum(d)) : String(+d.slice(8));
         nr.title = DAG_LANG.format(alsDatum(d));
         const kop = document.createElement('div');
         kop.className = 'celkop';
@@ -422,7 +557,12 @@
         raster.append(cel);
       }
     }
-    raster.style.gridTemplateRows = `auto repeat(${rijen}, minmax(110px, 1fr))`;
+    raster.style.gridTemplateRows = sjabloon.join(' ');
+    // naar de week van vandaag scrollen in de lange weergaven
+    if ((staat.weergave === 'jaar' || staat.weergave === 'periode') && !teken.gescrold) {
+      const v = raster.querySelector('.cel.vandaag');
+      if (v) { teken.gescrold = true; raster.scrollTop = v.offsetTop - raster.querySelector('.dagkop').offsetHeight - 8; }
+    }
   }
 
   function plusKnop(label, doe) {
@@ -722,6 +862,9 @@
     return beste;
   }
   const zacht = hex => `color-mix(in srgb, #${hex} 45%, white)`;
+
+  /* Voor bijwerken.js: niet herladen terwijl er iets naar Excel gaat. */
+  globalThis.Kalender = { bezig: () => staat.bezig };
 
   start();
 })();

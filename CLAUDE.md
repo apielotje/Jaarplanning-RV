@@ -53,7 +53,17 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   alle items buiten de aangepaste cellen gelijk) -> `Bron.schrijf` (POST `/_api/contextinfo` voor de digest, dan POST
   `/$value` met `X-HTTP-Method: PUT` en `If-Match`). 412 = één keer opnieuw vanaf vers. Geeft `terug { voor, na }` per cel
   voor ongedaan maken (`terugBewerking`: alleen als de cel nog precies `na` is).
-- `kalender.html/.css/.js`: maandraster (kolom Week + ma t/m zo, weekend smaller). Weekkolom: weeknummer, periode,
+- `github.js` + `map.js` + `bijwerken.js`: bijwerken vanaf deze openbare repo, overgenomen van Simulise-RV (zelfde
+  werkwijze, zie daar). background.js kijkt elk uur (`alarms`) via raw.githubusercontent.com naar manifest.json van
+  main en zet badge ↑; de instellingen tonen een stip en de knop "Bijwerken naar x". Bijwerken: commit + git tree via de
+  API (2 vragen), alleen afwijkende bestanden (git-hash) ophalen, manifest als laatste schrijven in de gekozen
+  extensiemap (File System Access, handle in IndexedDB `jaarplanning-rv`), dan `runtime.reload()`. Dat sluit het
+  kalendertabblad; `heropenKalender` (het adres) laat background.js het weer openen. Niet tijdens opslaan naar Excel.
+- `kalender.html/.css/.js`: weergaven **Week / Maand / Periode / Schooljaar** (knoppen in de kop, toetsen W/M/P/J,
+  bewaard in `weergave.weergave`, adres `?weergave=…&datum=jjjj-mm-dd`; oud `?maand=jjjj-mm` werkt nog). `bereik()`
+  geeft per weergave de rijen (weken en tussenkopjes), titel en vorige/volgende (week, maand, periode; schooljaar
+  heeft geen vorige/volgende). Periode en schooljaar volgen de weken uit de planning; een gat ertussen wordt een
+  gestreept kopje "n weken niet in de planning". Alle weergaven delen hetzelfde raster: maandraster Weekkolom: weeknummer, periode,
   lesweek, thema (rode stukken rood), items voor de hele week; achtergrond = kleur uit Excel. Dagen krijgen een zachte
   tint als de week een andere kleur heeft dan de meest voorkomende (vakantie, finish, eindweek). Overleggen grijs.
   Klik op een item = details met de originele regel, cel en regelnummer en "Open deze cel in Excel".

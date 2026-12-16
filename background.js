@@ -1,12 +1,29 @@
+importScripts('github.js');
+
 /* Klik op het icoon: open de kalender, of ga naar het tabblad waar hij al open staat.
  * runtime.getContexts ziet de eigen tabbladen zonder de permissie "tabs" (die zou om je geschiedenis vragen). */
-chrome.action.onClicked.addListener(async () => {
+async function openKalender(zoek = '') {
   const url = chrome.runtime.getURL('kalender.html');
-  const [ctx] = await chrome.runtime.getContexts({ contextTypes: ['TAB'], documentUrls: [url] });
+  const [ctx] = await chrome.runtime.getContexts({ contextTypes: ['TAB'], documentUrls: [url, url + zoek] });
   if (ctx && ctx.tabId >= 0) {
     await chrome.tabs.update(ctx.tabId, { active: true });
     if (ctx.windowId >= 0) await chrome.windows.update(ctx.windowId, { focused: true });
   } else {
-    await chrome.tabs.create({ url });
+    await chrome.tabs.create({ url: url + zoek });
   }
-});
+}
+chrome.action.onClicked.addListener(() => openKalender());
+
+/* Na bijwerken (bijwerken.js) herlaadt de extensie en sluit Chrome het kalendertabblad: open het weer. */
+async function heropenNaUpdate() {
+  const { heropenKalender } = await chrome.storage.local.get('heropenKalender');
+  if (heropenKalender == null) return;
+  await chrome.storage.local.remove('heropenKalender');
+  await openKalender(typeof heropenKalender === 'string' && heropenKalender.startsWith('?') ? heropenKalender : '');
+}
+
+// Elk uur kijken of er op GitHub een nieuwere versie staat (zie github.js); ook bij installeren, bijwerken en opstarten.
+chrome.alarms.create('controleer', { delayInMinutes: 1, periodInMinutes: 60 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'controleer') GH.controleer(); });
+chrome.runtime.onInstalled.addListener(() => { GH.controleer(); heropenNaUpdate().catch(() => {}); });
+chrome.runtime.onStartup.addListener(() => { GH.controleer(); chrome.storage.local.remove('heropenKalender'); });

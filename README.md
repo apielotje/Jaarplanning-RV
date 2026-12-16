@@ -7,6 +7,9 @@ Excel blijft de bron: collega's werken er gewoon in, de extensie leest het besta
 - Activiteiten op de juiste dag, vaste overleggen in grijs, rode regels uit Excel als **nieuw**
 - Klik op een item voor de originele regel en een knop die precies die cel in Excel opent
 - Zoeken, alleen nieuwe items, overleggen aan/uit; pijltjestoetsen voor de maand, T voor vandaag
+- **Weergaven:** Week, Maand, Periode en Schooljaar (knoppen bovenin of de toetsen W, M, P, J)
+- **Bijwerken:** de extensie kijkt elk uur of er een nieuwe versie op GitHub staat (↑ op het icoon) en werkt zichzelf
+  bij via Instellingen > Bijwerken. Kies daar één keer de map waarin de extensie staat.
 - **Bewerken:** items toevoegen (knop Nieuw of de + op een dag), wijzigen, verwijderen, rood/zwart maken en verslepen
   naar een andere dag. Nieuwe en gewijzigde regels worden rood in Excel. De extensie past alleen die ene cel aan.
 

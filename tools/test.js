@@ -322,6 +322,25 @@ async function deel2(xlsx) {
     const inExcel = async stuk => (await Planning.leesBestand(alsAb(huidig))).items.find(i => i.origineel.includes(stuk));
     // Alles wat niet nagebootst is, mag niet het internet op
     await ctx.route(u => !/^https:\/\/voorbeeld\.sharepoint\.com\//.test(u.href) && /^https?:/.test(u.href), r => { verzoeken.push('GEBLOKKEERD ' + r.request().url()); r.abort(); });
+    // Nagebootste GitHub (openbare repo, zelfde werkwijze als Simulise-RV): main staat op 9.9.9 met een nieuw bestand.
+    // Later geregistreerd = gaat voor de blokkade hierboven.
+    const gitHash = t => require('crypto').createHash('sha1').update(`blob ${Buffer.byteLength(t)}\0${t}`).digest('hex');
+    const GH_MAIN = { 'manifest.json': JSON.stringify({ name: 'Jaarplanning RV', version: '9.9.9' }), 'lib/nieuw.js': '// nieuw', 'README.md': 'zelfde' };
+    const ghVragen = [];
+    await ctx.route('https://raw.githubusercontent.com/**', r => {
+      const m = new URL(r.request().url()).pathname.match(/^\/apielotje\/Jaarplanning-RV\/([^/]+)\/(.+)$/);
+      ghVragen.push(`raw ${m && m[1]} ${m && m[2]}`);
+      const t = m && /^(main|sha-main)$/.test(m[1]) ? GH_MAIN[decodeURIComponent(m[2])] : null;
+      return t == null ? r.fulfill({ status: 404, body: '404' }) : r.fulfill({ contentType: 'text/plain', body: t });
+    });
+    await ctx.route('https://api.github.com/**', r => {
+      const pad = new URL(r.request().url()).pathname.replace('/repos/apielotje/Jaarplanning-RV', '');
+      ghVragen.push(`api ${pad}`);
+      if (pad === '/commits/main') return r.fulfill({ contentType: 'text/plain', body: 'sha-main' });
+      if (pad === '/git/trees/sha-main') return r.fulfill({ contentType: 'application/json',
+        body: JSON.stringify({ truncated: false, tree: Object.entries(GH_MAIN).map(([p, t]) => ({ path: p, type: 'blob', sha: gitHash(t) })) }) });
+      return r.fulfill({ status: 404, body: '{}' });
+    });
 
     let [sw] = ctx.serviceWorkers();
     if (!sw) sw = await ctx.waitForEvent('serviceworker');
@@ -459,10 +478,91 @@ async function deel2(xlsx) {
     check('verwijderd uit Excel', !(await inExcel('Vliegerfeest')));
     gelijk('alleen B7 aangepast over alle bewerkingen', await verschil(alsAb(xlsx), alsAb(huidig)), ['PLANNING & ZO!B7']);
 
+    // ---------- weergaven ----------
+    const tel = sel => page.locator(sel).count();
+    await page.click('#weergaven button[data-w="week"]');
+    check('week: één weekrij met 7 dagen', await tel('.cel.week') === 1 && await tel('.cel.dag') === 7);
+    check('week: titel met weeknummer', /^Week 35 · 24 aug/.test((await page.textContent('#maand')).trim()), await page.textContent('#maand'));
+    check('week: adres onthoudt weergave', page.url().includes('weergave=week'));
+    await page.click('#volgende');
+    check('week: volgende = week 36', (await page.textContent('#maand')).startsWith('Week 36'));
+    const verwachtPer = await page.evaluate(() => chrome.storage.local.get('cache').then(c => {
+      const ws = c.cache.data.weken; const per = ws.find(w => w.maandag === '2026-08-31').periode;
+      return ws.filter(w => w.periode === per).length;
+    }));
+    await page.keyboard.press('p');
+    check('periode (toets P): alle weken van de periode', await tel('.cel.week') === verwachtPer && verwachtPer > 1, [await tel('.cel.week'), verwachtPer]);
+    check('periode: titel', /^Periode 1 · week 35/i.test((await page.textContent('#maand')).trim()), await page.textContent('#maand'));
+    await page.click('#volgende');
+    check('periode: volgende = periode 2', /^Periode 2/i.test((await page.textContent('#maand')).trim()), await page.textContent('#maand'));
+    await page.click('#weergaven button[data-w="jaar"]');
+    const alleWeken = await page.evaluate(() => chrome.storage.local.get('cache').then(c => c.cache.data.weken.length));
+    check('schooljaar: alle weken', await tel('.cel.week') === alleWeken, [await tel('.cel.week'), alleWeken]);
+    check('schooljaar: kopje per periode', await page.locator('.tussenkop:not(.gat)').count() >= 2);
+    check('schooljaar: vorige/volgende uit', await page.isDisabled('#vorige') && await page.isDisabled('#volgende'));
+    check('schooljaar: titel', /^Schooljaar 2026-2027/.test((await page.textContent('#maand')).trim()), await page.textContent('#maand'));
+    check('schooljaar: bewerken werkt ook hier (+ op een dag)', await tel('.cel.dag[data-datum="2026-08-26"] .plus') === 1);
+    await page.reload();
+    await page.waitForSelector('.cel.week');
+    check('weergave blijft na herladen', (await page.getAttribute('#weergaven button[data-w="jaar"]', 'aria-pressed')) === 'true');
+    await page.click('#weergaven button[data-w="maand"]');
+    await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
+    await page.waitForSelector('.item');
+    gelijk('oud adres ?maand= werkt nog', (await page.textContent('#maand')).trim(), 'augustus 2026');
+
+    // ---------- bijwerken vanaf GitHub ----------
+    await page.evaluate(() => chrome.storage.local.remove('update'));
+    await page.click('#instellingenKnop');
+    await page.waitForSelector('#instellingen[open]');
+    ghVragen.length = 0;
+    await page.click('#bw-doe');
+    await page.waitForFunction(() => /9\.9\.9 staat klaar/.test(document.getElementById('bw-status').textContent), null, { timeout: 5000 }).catch(() => {});
+    check('bijwerken: nieuwe versie gevonden', /9\.9\.9 staat klaar/.test(await page.textContent('#bw-status')), await page.textContent('#bw-status'));
+    check('bijwerken: controleren zonder API (alleen raw)', ghVragen.length === 1 && ghVragen[0] === 'raw main manifest.json', ghVragen);
+    gelijk('bijwerken: badge op het icoon', await page.evaluate(() => chrome.action.getBadgeText({})), '↑');
+    check('bijwerken: stip op de instellingenknop', await page.evaluate(() => document.getElementById('instellingenKnop').classList.contains('update')));
+    gelijk('bijwerken: knop wordt Bijwerken naar', (await page.textContent('#bw-doe')).trim(), 'Bijwerken naar 9.9.9');
+    await page.click('#bw-doe');
+    await page.waitForFunction(() => /Kies eerst de extensiemap/.test(document.getElementById('bw-melding').textContent), null, { timeout: 3000 }).catch(() => {});
+    check('bijwerken: zonder map vraagt hij om de map', /Kies eerst de extensiemap/.test(await page.textContent('#bw-melding')));
+    // Extensiemap in OPFS (zelfde soort handle als het kiesvenster geeft)
+    await page.evaluate(async () => {
+      const wortel = await navigator.storage.getDirectory();
+      const d = await wortel.getDirectoryHandle('ext', { create: true });
+      for (const [p, t] of Object.entries({ 'manifest.json': JSON.stringify({ name: 'Jaarplanning RV', version: '0.3.0' }), 'README.md': 'zelfde' })) {
+        const w = await (await d.getFileHandle(p, { create: true })).createWritable(); await w.write(t); await w.close();
+      }
+      Bijwerken.herlaad = () => { document.documentElement.dataset.herladen = 'ja'; };
+      await Bijwerken.zetMap(d);
+    });
+    ghVragen.length = 0;
+    await page.click('#bw-doe');
+    await page.waitForFunction(() => document.documentElement.dataset.herladen === 'ja', null, { timeout: 8000 }).catch(() => {});
+    check('bijwerken: eindigt met herladen', await page.evaluate(() => document.documentElement.dataset.herladen === 'ja'));
+    const lees = p => page.evaluate(async p => {
+      let d = await (await navigator.storage.getDirectory()).getDirectoryHandle('ext');
+      const delen = p.split('/'); const f = delen.pop();
+      for (const x of delen) d = await d.getDirectoryHandle(x);
+      return (await (await d.getFileHandle(f)).getFile()).text();
+    }, p).catch(() => null);
+    gelijk('bijwerken: manifest naar 9.9.9', JSON.parse(await lees('manifest.json')).version, '9.9.9');
+    gelijk('bijwerken: nieuw bestand in submap', await lees('lib/nieuw.js'), '// nieuw');
+    check('bijwerken: ongewijzigd bestand niet gedownload', !ghVragen.some(v => v.endsWith(' README.md')), ghVragen);
+    check('bijwerken: kalender gaat na herladen weer open', (await page.evaluate(() => chrome.storage.local.get('heropenKalender'))).heropenKalender === '?maand=2026-08');
+    await page.evaluate(() => chrome.storage.local.remove(['heropenKalender', 'update']));
+    await page.keyboard.press('Escape');
+
     if (process.env.SCHERMAFDRUK) {
       await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
       await page.waitForSelector('.item');
       await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'kalender-test.png') });
+      for (const w of ['week', 'periode', 'jaar']) {
+        await page.click(`#weergaven button[data-w="${w}"]`);
+        await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, `weergave-${w}.png`) });
+      }
+      await page.click('#weergaven button[data-w="maand"]');
+      await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
+      await page.waitForSelector('.item');
       await page.click('.item:has-text("Fietsenstalling")');
       await page.click('#details button:has-text("Bewerken")');
       await page.waitForSelector('#bewerkDialoog[open]');

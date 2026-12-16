@@ -10,16 +10,22 @@
     <div class="kop-links">
       <h1>Jaarplanning RV</h1>
       <div class="nav">
-        <button id="vorige" class="knop icoon" title="Vorige maand (←)" aria-label="Vorige maand">
+        <button id="vorige" class="knop icoon" title="Vorige (←)" aria-label="Vorige">
           <svg viewBox="0 0 20 20"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg>
         </button>
-        <button id="volgende" class="knop icoon" title="Volgende maand (→)" aria-label="Volgende maand">
+        <button id="volgende" class="knop icoon" title="Volgende (→)" aria-label="Volgende">
           <svg viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg>
         </button>
         <button id="vandaag" class="knop" title="Naar vandaag (T)">Vandaag</button>
         <button id="nieuwKnop" class="knop hoofd" title="Nieuw item (N)">
           <svg viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></svg> Nieuw
         </button>
+        <div id="weergaven" class="weergaven" role="group" aria-label="Weergave">
+          <button type="button" data-w="week" title="Week (W)">Week</button>
+          <button type="button" data-w="maand" title="Maand (M)">Maand</button>
+          <button type="button" data-w="periode" title="Periode (P)">Periode</button>
+          <button type="button" data-w="jaar" title="Schooljaar (J)">Schooljaar</button>
+        </div>
         <h2 id="maand" aria-live="polite"></h2>
       </div>
     </div>
@@ -109,13 +115,31 @@
         <button type="submit" class="knop hoofd">Opslaan</button>
       </div>
     </form>
+    <section id="bijwerken">
+      <h2>Bijwerken</h2>
+      <p id="bw-status"></p>
+      <div class="rij">
+        <button type="button" id="bw-doe" class="knop">Controleren</button>
+        <button type="button" id="bw-forceer" class="knop" title="Alles ophalen wat afwijkt, ook zonder nieuw versienummer">Geforceerd</button>
+      </div>
+      <p id="bw-melding" role="status"></p>
+      <p id="bw-laatst" class="zacht"></p>
+      <details id="bw-instellen">
+        <summary>Instellen</summary>
+        <p id="bw-map" class="uitleg"></p>
+        <div class="rij"><button type="button" id="bw-kies" class="knop">Map kiezen</button><button type="button" id="bw-vergeet" class="knop">Vergeten</button></div>
+      </details>
+    </section>
   </dialog>
 
+  <script src="github.js"></script>
+  <script src="map.js"></script>
   <script src="lib/xlsx.js"></script>
   <script src="lib/planning.js"></script>
   <script src="lib/bron.js"></script>
   <script src="lib/bewerk.js"></script>
   <script src="lib/opslaan.js"></script>
   <script src="kalender.js"></script>
+  <script src="bijwerken.js"></script>
 </body>
 </html>

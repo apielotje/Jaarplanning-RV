@@ -1,14 +1,17 @@
 {
   "manifest_version": 3,
   "name": "Jaarplanning RV",
-  "version": "0.2.0",
-  "description": "De jaarplanning (Excel op SharePoint) als maandkalender, met bewerken. Draait lokaal in je browser; Excel blijft de bron.",
+  "version": "0.3.0",
+  "description": "De jaarplanning (Excel op SharePoint) als kalender (week, maand, periode, schooljaar), met bewerken. Draait lokaal in je browser; Excel blijft de bron.",
   "minimum_chrome_version": "116",
   "permissions": [
-    "storage"
+    "storage",
+    "alarms"
   ],
   "host_permissions": [
-    "https://*.sharepoint.com/*"
+    "https://*.sharepoint.com/*",
+    "https://raw.githubusercontent.com/*",
+    "https://api.github.com/*"
   ],
   "action": {
     "default_title": "Jaarplanning RV"
