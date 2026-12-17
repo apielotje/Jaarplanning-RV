@@ -85,6 +85,15 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
 - Instelling **weekend tonen** (`weergave.weekend`). **Kantelen** in de periodeweergave (`weergave.gekanteld`): weken als
   kolommen en dagen als rijen, zoals in Excel. **Vandaag** scrolt naar vandaag (of de eerstvolgende week in de planning)
   en laat die cel even oplichten.
+- **Lijst** (weergave `lijst`, toets L): het hele schooljaar als tabel (per periode/week een kopje; wanneer, tijd,
+  titel, label, cel), volgt de labelknopjes, zoeken filtert hier. Klik op rij = selecteren (Shift = reeks), titel = details,
+  "Alles kopiëren". Td-klassen niet `cel`/`label` noemen (botst met de kalenderopmaak).
+- **Selectie** (`staat.selectie`, ids): Ctrl/Shift+klik op een item, knop Selecteren in de details of vinkjes in de lijst.
+  Balk onderaan: Kopiëren (elk item een regel "wo 4-11 14:00 Titel", hele week "week 45 Titel"), Maak zwart/rood,
+  Verwijderen. Eén wachtrij-opdracht `bulk` -> `Bewerk.bulk(doc, planning, items, 'kleur'|'verwijderen', rood)`: per cel
+  op een kladversie (kleur eerst alles samen, anders één voor één; weghalen van onder naar boven), mislukte cel overgeslagen
+  (`overgeslagen`, in de melding). Eén versie, één keer ongedaan maken. Esc heft de selectie op.
+- Wachtende items: ◷ en doorzichtig, **geen** gestippelde rand (gebruiker).
 - `kalender.html/.css/.js`: weergaven **Week / Maand / Periode / Schooljaar** (knoppen in de kop, toetsen W/M/P/J,
   bewaard in `weergave.weergave`, adres `?weergave=…&datum=jjjj-mm-dd`; oud `?maand=jjjj-mm` werkt nog). `bereik()`
   geeft per weergave de rijen (weken en tussenkopjes), titel en vorige/volgende (week, maand, periode; schooljaar

@@ -25,6 +25,7 @@
           <button type="button" data-w="maand" title="Maand (M)">Maand</button>
           <button type="button" data-w="periode" title="Periode (P)">Periode</button>
           <button type="button" data-w="jaar" title="Schooljaar (J)">Schooljaar</button>
+          <button type="button" data-w="lijst" title="Lijst: alle items onder elkaar, om te selecteren en te kopiëren (L)">Lijst</button>
         </div>
         <button type="button" id="kantel" class="knop icoon" title="Kantelen: weken naast elkaar zoals in Excel" aria-label="Kantelen" hidden>
           <svg viewBox="0 0 20 20"><path d="M4 7h12M13 4l3 3-3 3M16 13H4M7 10l-3 3 3 3"/></svg>
@@ -56,10 +57,19 @@
 
   <main>
     <div id="raster" class="raster" role="grid" aria-labelledby="maand"></div>
+    <div id="lijst" class="lijst" hidden></div>
     <div id="leeg" class="leeg" hidden></div>
   </main>
 
   <div id="details" class="details" role="dialog" aria-modal="false" hidden></div>
+  <div id="selectie" class="selectiebalk" role="toolbar" aria-label="Geselecteerde items" hidden>
+    <span id="sTeller"></span>
+    <button type="button" id="sKopieer" class="knop klein" title="Kopiëren als lijst: elk item op een eigen regel">Kopiëren</button>
+    <button type="button" id="sZwart" class="knop klein" title="Niet meer nieuw: de regels worden zwart in Excel">Maak zwart</button>
+    <button type="button" id="sRood" class="knop klein" title="Markeer als nieuw: de regels worden rood in Excel">Maak rood</button>
+    <button type="button" id="sWeg" class="knop klein gevaar">Verwijderen</button>
+    <button type="button" id="sWis" class="knop klein" title="Selectie opheffen (Esc)">Opheffen</button>
+  </div>
   <div id="toast" class="toast" role="status" hidden></div>
   <div id="wachtrij" class="wachtrij" hidden>
     <div id="wachtrijLijst" class="wachtrijlijst" role="status" hidden></div>

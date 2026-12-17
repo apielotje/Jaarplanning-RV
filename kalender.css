@@ -244,7 +244,7 @@ dialog input[type=url] { width: 100%; height: 32px; padding: 0 10px; border: 1px
 body.slepen .item { pointer-events: none; }
 body.slepen .cel { transition: background .1s; }
 .item[draggable="true"] { cursor: grab; }
-.item.wacht { opacity: .75; border-left-style: dotted; }
+.item.wacht { opacity: .75; }
 .item.wacht::before { content: "◷ "; }
 .item.weg { text-decoration: line-through; opacity: .5; }
 .knop.klein { height: 24px; padding: 0 8px; font-size: 12px; margin-left: 8px; }
@@ -312,6 +312,54 @@ label.vink { display: inline-flex; align-items: center; gap: 6px; font-weight: 4
 }
 
 @media print {
-  .kop-rechts, .melding, .wachtrij, .plus, #nieuwKnop, .toast { display: none !important; }
+  .kop-rechts, .melding, .wachtrij, .plus, #nieuwKnop, .toast, .selectiebalk, .lijsttabel .k, .lijstsamen { display: none !important; }
   .raster { border-radius: 0; }
 }
+
+/* ---------- selectie ---------- */
+.item.gekozen { outline: 2px solid var(--accent); outline-offset: -1px; box-shadow: 0 0 0 3px rgba(15, 108, 189, .18); }
+.selectiebalk {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 21;
+  display: flex; align-items: center; gap: 2px; padding: 8px 10px 8px 14px; max-width: calc(100vw - 120px); flex-wrap: wrap;
+  background: #1f2328; color: #fff; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
+}
+.selectiebalk #sTeller { font-weight: 600; margin-right: 6px; white-space: nowrap; }
+.selectiebalk .knop { background: transparent; color: #fff; border-color: #57606a; margin-left: 6px; }
+.selectiebalk .knop:hover { background: rgba(255, 255, 255, .1); }
+.selectiebalk .knop.gevaar { color: #ff9a9e; border-color: #8c3b3f; }
+.selectiebalk .knop.gevaar:hover { background: rgba(255, 80, 80, .15); }
+body.met-selectie .toast { bottom: 74px; }
+
+/* ---------- lijst ---------- */
+.lijst { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--lijn); border-radius: var(--rond); overflow: hidden; }
+.lijstrol { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.lijstsamen { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 6px 10px; font-size: 12px; color: var(--zacht); background: #fff; border-bottom: 1px solid var(--lijn); }
+.lijsttabel { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lijsttabel thead th { position: sticky; top: 0; z-index: 2; background: var(--vlak); text-align: left; font-size: 12px; font-weight: 600;
+  color: var(--zacht); padding: 5px 8px; border-bottom: 1px solid var(--lijn); }
+.lijsttabel td { padding: 3px 8px; border-bottom: 1px solid #eef1f4; vertical-align: top; }
+.lijsttabel .k { width: 30px; text-align: center; padding-left: 10px; padding-right: 4px; color: var(--zacht); }
+.lijsttabel .wanneer { white-space: nowrap; width: 1%; }
+.lijsttabel .tijd { white-space: nowrap; width: 1%; font-weight: 600; }
+.lijsttabel .labelnaam, .lijsttabel .celnaam { white-space: nowrap; width: 1%; color: var(--zacht); font-size: 12px; }
+.lijsttabel .celnaam { font-family: ui-monospace, Consolas, monospace; }
+.lijsttabel .bol { display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 5px; vertical-align: 1px; }
+.lijsttabel .bol.activiteit { background: var(--l-activiteit); }
+.lijsttabel .bol.vergadering { background: var(--l-vergadering); }
+.lijsttabel .bol.student { background: var(--l-student); }
+.periodekop th { text-align: left; padding: 10px 10px 4px; font-size: 14px; font-weight: 700; background: #fff; }
+.weekkop th { text-align: left; padding: 5px 8px; font-size: 12px; font-weight: 600; background: var(--weekkleur, var(--vlak));
+  border-top: 1px solid var(--lijn); border-bottom: 1px solid var(--lijn); }
+.weekkop th.k { padding-left: 10px; }
+.lijstrij { cursor: pointer; }
+.lijstrij:hover td { background: rgba(15, 108, 189, .05); }
+.lijstrij.gekozen td { background: rgba(15, 108, 189, .12); }
+.lijstrij.overleg .titel { color: var(--overleg); }
+.lijstrij.nieuw .titel .lijst-titel, .lijstrij.nieuw .tijd { color: var(--nieuw); }
+.lijstrij.wacht { opacity: .75; cursor: default; }
+.lijstrij.weg td { text-decoration: line-through; opacity: .5; }
+.lijstrij.letop .lijst-titel::after { content: " ⚠"; color: #9a6700; }
+.lijst-titel { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; user-select: text; }
+.lijst-titel:hover { text-decoration: underline; }
+body.met-selectie .lijsttabel { margin-bottom: 70px; }

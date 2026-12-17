@@ -318,6 +318,27 @@ async function deel1b(xlsx) {
   Bewerk.verwijder(doc, p0, zoekIn(p0, 'Vliegerdag'));
   check('verschoven regel op tekst gevonden', !zoekIn(await Planning.leesBestand(await doc.bouw()), 'Vliegerdag'));
 
+  // 5b. bulk: meerdere items tegelijk weghalen (ook in dezelfde cel) en zwart/rood maken
+  doc = await Bewerk.open(ab, p0.blad);
+  const bw = ['Koffie met', 'Taartproeverij', 'Plantjes', 'Pizzacursus'].map(t => zoekIn(p0, t));
+  const rb = Bewerk.bulk(doc, p0, bw, 'verwijderen');
+  const pb = await Planning.leesBestand(await doc.bouw());
+  gelijk('bulk weghalen: cellen', [rb.cellen.sort(), rb.overgeslagen], [['B7', 'C7'], 0]);
+  check('bulk weghalen: weg', bw.every(it => !zoekIn(pb, it.titel)));
+  gelijk('bulk weghalen: rest blijft', [zoekIn(pb, 'Fietsenstalling').datums, zoekIn(pb, 'Vliegerdag').datums, zoekIn(pb, 'schaakles').datums], [['2026-08-24'], ['2026-08-27'], ['2026-09-02']]);
+  doc = await Bewerk.open(ab, p0.blad);
+  const rk = Bewerk.bulk(doc, p0, [zoekIn(p0, 'Vliegerdag'), zoekIn(p0, 'Bootjesdag'), zoekIn(p0, 'Puzzeluur')], 'kleur', false);
+  const pk = await Planning.leesBestand(await doc.bouw());
+  gelijk('bulk zwart', [rk.overgeslagen, zoekIn(pk, 'Vliegerdag').nieuw, zoekIn(pk, 'Bootjesdag').nieuw, zoekIn(pk, 'Puzzeluur').nieuw], [0, false, false, false]);
+  doc = await Bewerk.open(ab, p0.blad);
+  const rr = Bewerk.bulk(doc, p0, [zoekIn(p0, 'Koffie met'), { ...zoekIn(p0, 'Pizzacursus'), origineel: 'bestaat niet' }], 'kleur', true);
+  const pr = await Planning.leesBestand(await doc.bouw());
+  gelijk('bulk: veranderde cel overgeslagen, de rest wel', [rr.cellen, rr.overgeslagen, zoekIn(pr, 'Koffie met').nieuw], [['B7'], 1, true]);
+  fout = null;
+  doc = await Bewerk.open(ab, p0.blad);
+  try { Bewerk.bulk(doc, p0, [{ ...zoekIn(p0, 'Pizzacursus'), origineel: 'bestaat niet' }], 'verwijderen'); } catch (e) { fout = e.code; }
+  gelijk('bulk: niets gelukt = fout', fout, 'VERANDERD');
+
   // 6. opslaan met nagebootste SharePoint: eerst iemand anders tussendoor (412), dan goed; daarna ongedaan maken
   let bestand = ab, versie = 1, eersteKeer = true, digestGevraagd = 0;
   const bron = Bron.leesLink('https://voorbeeld.sharepoint.com/:x:/r/teams/Team/_layouts/15/Doc.aspx?sourcedoc=%7B11111111-2222-3333-4444-555555555555%7D');
@@ -682,6 +703,39 @@ async function deel2(xlsx) {
     await page.click('#toast button');
     await page.waitForFunction(() => /Ongedaan gemaakt/.test(document.querySelector('#toast').textContent));
     check('controle ongedaan gemaakt', (await Planning.leesBestand(alsAb(huidig))).items.some(i => i.origineel.startsWith('Wo-2-9')));
+
+    // ---------- lijst en selectie ----------
+    await page.keyboard.press('l');
+    await page.waitForSelector('#lijst:not([hidden]) .lijstrij');
+    check('lijst: raster weg, rijen per week', await page.isHidden('#raster') && await tel('#lijst tbody .weekkop') >= 3);
+    check('lijst: regel met datum en tijd', (await page.locator('.lijstrij', { hasText: 'Fietsenstalling' }).textContent()).includes('ma 24-813:00'));
+    await page.locator('.lijstrij', { hasText: 'Picknick' }).click();
+    await page.locator('.lijstrij', { hasText: 'Bootjesdag' }).click();
+    if (process.env.SCHERMAFDRUK) await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'lijst.png') });
+    check('selectiebalk', await page.isVisible('#selectie') && (await page.textContent('#sTeller')).startsWith('2 items'));
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.click('#sKopieer');
+    gelijk('kopiëren: elk item een regel', await page.evaluate(() => navigator.clipboard.readText()), 'do 27-8 Picknick\nvr 11-9 Bootjesdag');
+    await page.click('#sZwart');
+    await page.waitForFunction(() => /2 items zwart gemaakt/.test(document.querySelector('#toast').textContent));
+    gelijk('bulk zwart in Excel', [(await inExcel('Picknick')).nieuw, (await inExcel('Bootjesdag')).nieuw], [false, false]);
+    check('selectie leeg na actie', await page.isHidden('#selectie'));
+    await page.fill('#zoek', 'koffie');
+    check('lijst: zoeken filtert', await tel('.lijstrij') >= 1 && (await page.locator('.lijstrij').allTextContents()).every(t => /koffie/i.test(t)));
+    await page.fill('#zoek', '');
+    await page.click('#toast button');
+    await page.waitForFunction(() => /Ongedaan gemaakt/.test(document.querySelector('#toast').textContent));
+    gelijk('bulk ongedaan', (await inExcel('Bootjesdag')).nieuw, true);
+    await page.click('#weergaven button[data-w="maand"]');
+    await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
+    await page.waitForSelector('.item');
+    await page.click('.item:has-text("Fietsenstalling")', { modifiers: ['Control'] });
+    check('Ctrl+klik selecteert in de kalender', await page.isVisible('#selectie') && await tel('.item.gekozen') === 1 && await page.isHidden('#details'));
+    await page.click('#sWeg');
+    await page.waitForFunction(() => /weggehaald/.test(document.querySelector('#toast').textContent));
+    check('bulk verwijderen in Excel', !(await inExcel('Fietsenstalling')));
+    await page.click('#toast button');
+    await page.waitForFunction(() => /Ongedaan gemaakt/.test(document.querySelector('#toast').textContent));
 
     // ---------- bijwerken vanaf GitHub ----------
     await page.evaluate(() => chrome.storage.local.remove('update'));

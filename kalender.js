@@ -3,7 +3,7 @@
  * Opslag (alleen op deze computer):
  *  - chrome.storage.local `bron`     { link }             : link naar het Excel-bestand, opgeschoond (site + bestands-ID)
  *  - chrome.storage.local `cache`    { link, tijd, meta, data } : laatst opgehaalde planning, zodat de kalender meteen iets toont
- *  - chrome.storage.local `weergave` { labels, toon, weergave, weekend, gekanteld }
+ *  - chrome.storage.local `weergave` { labels, toon, weergave, weekend, gekanteld }   (weergave: week|maand|periode|jaar|lijst)
  *  - chrome.storage.local `wachtrij` [ bewerking ]        : wijzigingen die nog naar Excel moeten
  * Namen uit de planning blijven op deze computer; er gaat niets naar een andere plek dan SharePoint.
  *
@@ -40,6 +40,7 @@
     wachtrij: [],        // [{ id, soort, v?, item?, rood?, terug?, omschrijving, status: 'wacht'|'slot'|'mislukt', fout? }]
     laatste: null,       // { terug, omschrijving } van de laatst opgeslagen wijziging (ongedaan maken)
     bewerk: null,        // item dat in het formulier staat (null = nieuw)
+    selectie: new Set(), // ids van geselecteerde items (Ctrl+klik, of de vinkjes in de lijst)
   };
   let opnieuwTimer = null, toastTimer = null;
   /* SharePoint weigert opslaan vanaf de extensiepagina: dan via een SharePoint-tabblad (lib/tabschrijf.js).
@@ -102,7 +103,10 @@
   function koppel() {
     $('vorige').onclick = () => stap(-1);
     $('volgende').onclick = () => stap(1);
-    $('vandaag').onclick = () => { teken.gescrold = true; naar(vandaag()); naarVandaagScrollen(); };
+    $('vandaag').onclick = () => {
+      if (staat.weergave === 'lijst') { teken.gescrold = false; naar(vandaag()); return; } // de lijst scrolt zelf
+      teken.gescrold = true; naar(vandaag()); naarVandaagScrollen();
+    };
     $('kantel').onclick = () => { staat.gekanteld = !staat.gekanteld; teken.gescrold = false; bewaarWeergave(); teken(); };
     $('toonWeekend').onchange = e => { staat.weekend = e.target.checked; bewaarWeergave(); teken(); };
     for (const b of document.querySelectorAll('#weergaven button')) b.onclick = () => kiesWeergave(b.dataset.w);
@@ -119,6 +123,7 @@
     koppelKop();
     koppelControle();
     $('wachtrijKnop').onclick = e => { e.stopPropagation(); wisselWachtrij(); };
+    koppelSelectie();
     document.addEventListener('keydown', e => {
       // niet tijdens typen (zoeken, formulieren); wel na een klik op een vinkje
       if (e.target.closest('input[type=search], input[type=url], input[type=text], input[type=date], select, dialog, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -127,10 +132,10 @@
       else if (e.key === 't' || e.key === 'T') $('vandaag').click();
       else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); $('nieuwKnop').click(); }
       else if (TOETS[e.key.toLowerCase()]) kiesWeergave(TOETS[e.key.toLowerCase()]);
-      else if (e.key === 'Escape') { sluitDetails(); wisselWachtrij(false); }
+      else if (e.key === 'Escape') { if ($('details').hidden && !rijOpen && staat.selectie.size) wisSelectie(); sluitDetails(); wisselWachtrij(false); }
     });
     document.addEventListener('click', e => {
-      if (!$('details').hidden && !e.target.closest('#details, .item')) sluitDetails();
+      if (!$('details').hidden && !e.target.closest('#details, .item, .lijst-titel')) sluitDetails();
       if (rijOpen && !e.target.closest('#wachtrij')) wisselWachtrij(false);
     });
     document.addEventListener('visibilitychange', async () => {
@@ -241,8 +246,8 @@
   /* "periode 2" -> "P2" (korter in de kop en de weekkolom) */
   const kortP = t => String(t || '').replace(/periode\s*(\d+)/gi, 'P$1');
 
-  const WEERGAVEN = { week: 'Week', maand: 'Maand', periode: 'Periode', jaar: 'Schooljaar' };
-  const TOETS = { w: 'week', m: 'maand', p: 'periode', j: 'jaar' };
+  const WEERGAVEN = { week: 'Week', maand: 'Maand', periode: 'Periode', jaar: 'Schooljaar', lijst: 'Lijst' };
+  const TOETS = { w: 'week', m: 'maand', p: 'periode', j: 'jaar', l: 'lijst' };
 
   /* Periodes in volgorde, elk met zijn weken (op datum). */
   function periodesVan(p) {
@@ -297,7 +302,7 @@
         titel: `${kortP(hoofdletter(per.naam))} · week ${ws[0].nr} – ${ws[ws.length - 1].nr}`, sub: vanTot(ws[0].maandag, eind),
       };
     }
-    // schooljaar: alle weken, met een kopje per periode
+    // schooljaar (en de lijst): alle weken, met een kopje per periode
     const rijen = [];
     let eerste = null, laatste = null;
     for (const per of periodesVan(p)) {
@@ -313,7 +318,7 @@
     const eind = plus(laatste, 6);
     return {
       rijen, eersteDag: eerste, bevat: x => x >= eerste && x <= eind, buiten: () => false,
-      titel: `Schooljaar ${eerste.slice(0, 4)}-${eind.slice(0, 4)}`, sub: vanTot(eerste, eind),
+      titel: (staat.weergave === 'lijst' ? 'Lijst · s' : 'S') + `chooljaar ${eerste.slice(0, 4)}-${eind.slice(0, 4)}`, sub: vanTot(eerste, eind),
     };
   }
   const hoofdletter = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -352,6 +357,7 @@
     for (const op of staat.wachtrij) {
       if (op.item) ids.add(op.item.id);
       if (op.lijst) for (const r of op.lijst) ids.add(r.id);
+      if (op.items) for (const it of op.items) ids.add(it.id);
     }
     return ids;
   }
@@ -539,6 +545,7 @@
       case 'kleur': return (d, p) => Bewerk.kleur(d, p, op.item, op.rood);
       case 'kop': return (d, p) => Bewerk.kop(d, p, op.week, op.v);
       case 'controle': return (d, p) => Bewerk.herschrijf(d, p, op.lijst);
+      case 'bulk': return (d, p) => Bewerk.bulk(d, p, op.items, op.actie, op.rood);
       case 'terug': return Opslaan.terugBewerking(op.terug);
       default: throw new Error('Onbekende bewerking ' + op.soort);
     }
@@ -561,7 +568,9 @@
           if (uit.terug) {
             staat.laatste = op.soort === 'terug' ? null : { terug: uit.terug, omschrijving: op.omschrijving };
             await zetPlanning(uit.planning);
-            toast((op.soort === 'terug' ? 'Ongedaan gemaakt: ' : 'Opgeslagen in Excel: ') + op.omschrijving,
+            const over = uit.resultaat && uit.resultaat.overgeslagen;
+            toast((op.soort === 'terug' ? 'Ongedaan gemaakt: ' : 'Opgeslagen in Excel: ') + op.omschrijving
+              + (over ? ` (${over} overgeslagen: die konden niet veilig aangepast worden, pas ze in Excel aan)` : ''),
               staat.laatste ? { tekst: 'Ongedaan maken', doe: maakOngedaan } : null);
           }
           await bewaarWachtrij();
@@ -663,6 +672,7 @@
       else if (op.soort === 'verwijderen') aangepast.set(op.item.id, { weg: true, wacht: true });
       else if (op.soort === 'kleur') aangepast.set(op.item.id, { nieuw: op.rood, wacht: true });
       else if (op.soort === 'controle') for (const r of op.lijst) aangepast.set(r.id, { wacht: true });
+      else if (op.soort === 'bulk') for (const it of op.items) aangepast.set(it.id, op.actie === 'kleur' ? { nieuw: op.rood, wacht: true } : { weg: true, wacht: true });
     }
     const uit = [];
     for (const it of p.items) {
@@ -694,9 +704,9 @@
     for (const k of document.querySelectorAll('#weergaven button')) k.setAttribute('aria-pressed', String(k.dataset.w === staat.weergave));
     $('kantel').hidden = staat.weergave !== 'periode';
     $('kantel').setAttribute('aria-pressed', String(staat.gekanteld));
-    const kan = staat.weergave !== 'jaar';
+    const kan = staat.weergave !== 'jaar' && staat.weergave !== 'lijst';
     $('vorige').disabled = $('volgende').disabled = !kan;
-    const eenheid = { week: 'week', maand: 'maand', periode: 'periode', jaar: '' }[staat.weergave];
+    const eenheid = { week: 'week', maand: 'maand', periode: 'periode', jaar: '', lijst: '' }[staat.weergave];
     $('vorige').title = kan ? `Vorige ${eenheid} (←)` : 'Het schooljaar staat helemaal in beeld';
     $('volgende').title = kan ? `Volgende ${eenheid} (→)` : 'Het schooljaar staat helemaal in beeld';
     $('openExcel').href = staat.bron ? Bron.excelLink(staat.bron) : '#';
@@ -707,6 +717,8 @@
 
     const raster = $('raster'), leeg = $('leeg');
     raster.replaceChildren();
+    $('lijst').hidden = true;
+    ruimSelectieOp();
     if (!staat.planning) {
       raster.hidden = true; leeg.hidden = false;
       leeg.innerHTML = staat.bron
@@ -714,15 +726,16 @@
         : '<h2>Nog geen planning gekoppeld</h2><p>Plak de link naar het Excel-bestand in de instellingen.</p>';
       return;
     }
-    raster.hidden = false; leeg.hidden = true;
+    leeg.hidden = true;
+    if (staat.weergave === 'lijst') { raster.hidden = true; tekenLijst(); return; }
+    raster.hidden = false;
 
     const p = staat.planning;
     const weekOp = new Map(p.weken.map(w => [w.maandag, metWachtendeKop(w)]));
     const standaardKleur = meestVoorkomend(p.weken.map(w => w.kleur).filter(Boolean));
     const opDag = new Map(), heleWeek = new Map();
     for (const it of zichtbareItems()) {
-      if (!staat.labels[labelVan(it)]) continue;
-      if (!(it.nieuw ? staat.toon.nieuw : staat.toon.gewoon)) continue;
+      if (!toonbaar(it)) continue;
       if (it.heleWeek) { push(heleWeek, it.week, it); continue; }
       for (const d of it.datums) push(opDag, d, it);
     }
@@ -936,14 +949,19 @@
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'item ' + it.soort + ' label-' + labelVan(it) + (it.nieuw ? ' nieuw' : '') + (it.heleWeek ? ' heleweek' : '') + (it.let_op.length ? ' letop' : '')
-      + (it.wacht ? ' wacht' : '') + (it.weg ? ' weg' : '');
+      + (it.wacht ? ' wacht' : '') + (it.weg ? ' weg' : '') + (staat.selectie.has(it.id) ? ' gekozen' : '');
+    b.dataset.id = it.id;
     const titel = it.titel || it.origineel.trim();
     if (staat.zoek && (titel + ' ' + it.origineel).toLowerCase().includes(staat.zoek)) b.classList.add('treffer');
     if (it.tijd) { const t = document.createElement('span'); t.className = 'tijd'; t.textContent = it.tijd; b.append(t); }
     b.append(titel);
     b.title = it.origineel.trim() + (it.nieuw ? '\n(nieuw)' : '') + (it.let_op.length ? '\nLet op: ' + it.let_op.join(', ') : '')
-      + (it.wacht ? '\n(wacht op Excel)' : '');
-    b.onclick = e => { e.stopPropagation(); toonDetails(it, b); };
+      + (it.wacht ? '\n(wacht op Excel)' : '\nCtrl+klik: selecteren');
+    b.onclick = e => {
+      e.stopPropagation();
+      if ((e.ctrlKey || e.metaKey || e.shiftKey) && !it.wacht) { sluitDetails(); kies(it.id); return; }
+      toonDetails(it, b);
+    };
     if (!it.wacht) {
       b.draggable = true;
       b.ondragstart = e => {
@@ -997,6 +1015,217 @@
   /* Alleen wat de bewerking nodig heeft, zonder verwijzingen (gaat in chrome.storage). */
   const kaal = it => ({ id: it.id, week: it.week, soort: it.soort, datums: it.datums, heleWeek: it.heleWeek, tijd: it.tijd, titel: it.titel, origineel: it.origineel, nieuw: it.nieuw, bron: it.bron, let_op: [] });
 
+  /* Volgt de labelknopjes (Activiteiten, Vergaderingen, Studentbesprekingen, Nieuw). */
+  const toonbaar = it => staat.labels[labelVan(it)] && (it.nieuw ? staat.toon.nieuw : staat.toon.gewoon);
+
+  /* ---------- selectie (meerdere items tegelijk) ----------
+   * Ctrl+klik (of Shift+klik) op een item, de knop Selecteren in de details, of de vinkjes in de lijst. Onderaan
+   * verschijnt een balk: Kopiëren (elk item op een eigen regel), Maak zwart, Maak rood, Verwijderen. Zwart/rood en
+   * verwijderen gaan als één wijziging naar de wachtrij (één versie in Excel, één keer ongedaan maken). */
+  function kies(id, aan = !staat.selectie.has(id)) {
+    if (aan) staat.selectie.add(id); else staat.selectie.delete(id);
+    zetGekozen();
+  }
+  function wisSelectie() { staat.selectie.clear(); zetGekozen(); }
+
+  /* Alleen items die nu bestaan en niet op Excel wachten blijven geselecteerd. */
+  function ruimSelectieOp() {
+    if (!staat.selectie.size) return;
+    const kan = new Set(staat.planning ? zichtbareItems().filter(it => !it.wacht).map(it => it.id) : []);
+    for (const id of [...staat.selectie]) if (!kan.has(id)) staat.selectie.delete(id);
+  }
+  function gekozenItems() {
+    return zichtbareItems().filter(it => staat.selectie.has(it.id) && !it.wacht).sort(opVolgorde);
+  }
+
+  /* Vinkjes, markering en de balk bijwerken zonder alles opnieuw te tekenen (de lijst springt dan niet). */
+  function zetGekozen() {
+    for (const el of document.querySelectorAll('[data-id]')) {
+      const aan = staat.selectie.has(el.dataset.id);
+      el.classList.toggle('gekozen', aan);
+      const c = el.querySelector('input.kies');
+      if (c) c.checked = aan;
+    }
+    for (const c of document.querySelectorAll('#lijst input.kiesgroep')) {
+      const ids = JSON.parse(c.dataset.ids), n = ids.filter(id => staat.selectie.has(id)).length;
+      c.checked = !!ids.length && n === ids.length; c.indeterminate = n > 0 && n < ids.length;
+    }
+    const its = gekozenItems(), n = its.length;
+    $('selectie').hidden = !n;
+    document.body.classList.toggle('met-selectie', !!n);
+    if (!n) return;
+    $('sTeller').textContent = `${n} ${n === 1 ? 'item' : 'items'} geselecteerd`;
+    const rood = its.filter(it => it.nieuw).length;
+    $('sZwart').hidden = !rood; $('sRood').hidden = rood === n;
+    $('sZwart').textContent = rood < n ? `Maak zwart (${rood})` : 'Maak zwart';
+    $('sRood').textContent = rood ? `Maak rood (${n - rood})` : 'Maak rood';
+  }
+
+  function koppelSelectie() {
+    $('sWis').onclick = wisSelectie;
+    $('sKopieer').onclick = () => kopieer(gekozenItems());
+    $('sZwart').onclick = () => bulkActie('kleur', false);
+    $('sRood').onclick = () => bulkActie('kleur', true);
+    $('sWeg').onclick = () => bulkActie('verwijderen');
+  }
+
+  function bulkActie(actie, rood) {
+    const its = gekozenItems().filter(it => actie !== 'kleur' || it.nieuw !== rood);
+    if (!its.length) return;
+    const n = its.length, wat = n === 1 ? titelVan(its[0]) : `${n} items`;
+    if (actie === 'verwijderen' && !confirm(n === 1 ? `${wat} weghalen uit de jaarplanning?`
+      : `${n} items weghalen uit de jaarplanning?\n\n` + its.slice(0, 12).map(kopieRegel).join('\n') + (n > 12 ? `\n… en nog ${n - 12}` : ''))) return;
+    zetInRij({
+      soort: 'bulk', actie, rood: !!rood, items: its.map(kaal),
+      omschrijving: actie === 'kleur' ? `${wat} ${rood ? 'rood' : 'zwart'} gemaakt` : `${wat} weggehaald`,
+    });
+    wisSelectie();
+  }
+
+  /* Op datum: per week eerst de items voor de hele week, dan per dag op tijd. */
+  const sleutel = it => (it.heleWeek || !it.datums.length ? it.week + ' 0' : it.datums[0] + ' 1 ' + (it.tijd || '99').padStart(5, '0'))
+    + (it.soort === 'overleg' ? ' 1' : ' 0');
+  const opVolgorde = (a, b) => sleutel(a).localeCompare(sleutel(b));
+
+  const kortDag = d => `${DAGNAMEN[Planning.dagVanWeek(d)]} ${+d.slice(8)}-${+d.slice(5, 7)}`;
+  function wanneerTekst(it) {
+    const d = it.datums;
+    if (it.heleWeek || !d.length) return '';
+    if (d.length > 1 && d.every((x, i) => !i || x === plus(d[i - 1], 1))) return `${kortDag(d[0])} t/m ${kortDag(d[d.length - 1])}`;
+    return d.map(kortDag).join(' en ');
+  }
+  /* Eén regel per item om te plakken: "wo 4-11 14:00 Titel", hele week: "week 45 Titel". */
+  function kopieRegel(it) {
+    const w = staat.planning.weken.find(x => x.id === it.week);
+    const wanneer = wanneerTekst(it) || (w ? 'week ' + w.nr : '');
+    return [wanneer, it.tijd, it.titel || it.origineel.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ');
+  }
+
+  async function kopieer(its) {
+    if (!its.length) return;
+    const tekst = its.map(kopieRegel).join('\n');
+    try { await navigator.clipboard.writeText(tekst); } catch {
+      const t = document.createElement('textarea');
+      t.value = tekst; t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+    }
+    toast(`${its.length} ${its.length === 1 ? 'item' : 'items'} gekopieerd (elk op een eigen regel).`);
+  }
+
+  /* ---------- lijst ----------
+   * Het hele schooljaar als tabel: per week een kopje, per item datum, tijd, titel, label en cel. Volgt de labelknopjes;
+   * zoeken filtert hier (in plaats van markeren). Klik op een rij = selecteren (Shift = alles ertussen), klik op de titel
+   * = details. Tekst selecteren en kopiëren werkt ook gewoon (tabel: plakt in Excel als kolommen). */
+  let lijstVolgorde = [], laatsteKeuze = null;
+  function tekenLijst() {
+    const doos = $('lijst'), p = staat.planning;
+    doos.hidden = false;
+    const zoekTekst = it => ((it.titel || '') + ' ' + it.origineel).toLowerCase();
+    const items = zichtbareItems().filter(it => toonbaar(it) && (!staat.zoek || zoekTekst(it).includes(staat.zoek)));
+    const perWeek = new Map();
+    for (const it of items) push(perWeek, it.week, it);
+    const tabel = document.createElement('table');
+    tabel.className = 'lijsttabel';
+    const kop = document.createElement('thead');
+    kop.innerHTML = '<tr><th class="k"><input type="checkbox" class="kiesgroep" aria-label="Alles selecteren"></th><th>Wanneer</th><th>Tijd</th><th>Titel</th><th>Label</th><th>Cel</th></tr>';
+    tabel.append(kop);
+    lijstVolgorde = [];
+    const kiesbaar = its => its.filter(it => !it.wacht).map(it => it.id);
+    const groepVinkje = (c, ids) => {
+      c.dataset.ids = JSON.stringify(ids); c.disabled = !ids.length;
+      c.onchange = () => { const aan = !ids.every(id => staat.selectie.has(id)); for (const id of ids) kies(id, aan); };
+    };
+    let periode = null;
+    for (const w0 of p.weken.slice().sort((a, b) => a.maandag.localeCompare(b.maandag))) {
+      const w = metWachtendeKop(w0);
+      const its = (perWeek.get(w.id) || []).sort(opVolgorde);
+      if (!its.length) continue;
+      const tb = document.createElement('tbody');
+      tb.dataset.ma = w.maandag;
+      if (w.periode !== periode) {
+        periode = w.periode;
+        const pr = document.createElement('tr'); pr.className = 'periodekop';
+        const th = document.createElement('th'); th.colSpan = 6; th.textContent = kortP(hoofdletter(w.periode || ''));
+        pr.append(th); tb.append(pr);
+      }
+      const wr = document.createElement('tr'); wr.className = 'weekkop';
+      if (w.kleur) wr.style.setProperty('--weekkleur', zacht(w.kleur));
+      const k = document.createElement('th'); k.className = 'k';
+      const c = document.createElement('input'); c.type = 'checkbox'; c.className = 'kiesgroep'; c.setAttribute('aria-label', 'Week ' + w.nr + ' selecteren');
+      groepVinkje(c, kiesbaar(its)); k.append(c);
+      const t = document.createElement('th'); t.colSpan = 5;
+      t.textContent = `Week ${w.nr} · ${DAG_KORT.format(alsDatum(w.maandag))}` + (w.lesweek ? ' · ' + w.lesweek : '') + (w.thema ? ' · ' + w.thema.replace(/\s*\n\s*/g, ', ') : '');
+      wr.append(k, t); tb.append(wr);
+      for (const it of its) tb.append(lijstRij(it));
+      tabel.append(tb);
+    }
+    groepVinkje(kop.querySelector('input'), kiesbaar(items));
+    const n = items.length;
+    const samen = document.createElement('div');
+    samen.className = 'lijstsamen';
+    samen.textContent = n ? `${n} ${n === 1 ? 'item' : 'items'}` + (staat.zoek ? ` met "${staat.zoek}"` : '')
+      + ' · Klik op een rij om te selecteren (Shift+klik: alles ertussen), of selecteer tekst en kopieer.' : 'Geen items (kijk bij de labels en het zoekveld).';
+    const alles = document.createElement('button');
+    alles.type = 'button'; alles.className = 'knop klein'; alles.textContent = 'Alles kopiëren';
+    alles.title = 'Alle items in deze lijst kopiëren, elk op een eigen regel';
+    alles.onclick = () => kopieer(items.slice().sort(opVolgorde));
+    if (n) samen.append(alles);
+    const oud = doos.querySelector('.lijstrol'), was = oud ? oud.scrollTop : 0;
+    const rol = document.createElement('div');
+    rol.className = 'lijstrol';
+    rol.append(tabel);
+    doos.replaceChildren(samen, rol);
+    zetGekozen();
+    if (!teken.gescrold) { // één keer (en na Vandaag) naar de week van vandaag of de eerstvolgende
+      teken.gescrold = true;
+      const ma = maandagVan(vandaag());
+      const doel = [...rol.querySelectorAll('tbody[data-ma]')].find(x => x.dataset.ma >= ma);
+      rol.scrollTop = doel ? doel.offsetTop - kop.offsetHeight : 0;
+    } else rol.scrollTop = was;
+  }
+
+  function lijstRij(it) {
+    const tr = document.createElement('tr');
+    tr.className = 'lijstrij ' + it.soort + (it.nieuw ? ' nieuw' : '') + (it.wacht ? ' wacht' : '') + (it.weg ? ' weg' : '') + (it.let_op.length ? ' letop' : '');
+    tr.dataset.id = it.id;
+    const td = (tekst, cls) => { const x = document.createElement('td'); if (cls) x.className = cls; if (tekst) x.textContent = tekst; tr.append(x); return x; };
+    const k = td('', 'k');
+    if (!it.wacht) {
+      lijstVolgorde.push(it.id);
+      const c = document.createElement('input'); c.type = 'checkbox'; c.className = 'kies'; c.setAttribute('aria-label', 'Selecteren');
+      c.onclick = e => { e.stopPropagation(); kiesRij(it.id, e.shiftKey, c.checked); };
+      k.append(c);
+    } else k.textContent = '◷';
+    td(wanneerTekst(it) || 'hele week', 'wanneer' + (it.heleWeek ? ' zacht' : ''));
+    td(it.tijd || '', 'tijd');
+    const tt = td('', 'titel');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'lijst-titel'; b.textContent = it.titel || it.origineel.replace(/\s+/g, ' ').trim();
+    b.title = it.origineel.trim() + (it.let_op.length ? '\nLet op: ' + it.let_op.join(', ') : '') + (it.wacht ? '\n(wacht op Excel)' : '');
+    b.onclick = e => { e.stopPropagation(); toonDetails(it, b); };
+    tt.append(b);
+    const l = labelVan(it);
+    td('', 'labelnaam').innerHTML = `<span class="bol ${l}"></span>`;
+    tr.lastChild.append(LABELS[l].enkel);
+    td(it.spook ? '' : it.bron.cel, 'celnaam');
+    tr.onclick = e => {
+      if (it.wacht || e.target.closest('button, input, a') || String(getSelection())) return;
+      kiesRij(it.id, e.shiftKey);
+    };
+    return tr;
+  }
+
+  /* Shift = alles tussen de vorige keuze en deze krijgt dezelfde stand. */
+  function kiesRij(id, shift, aan = !staat.selectie.has(id)) {
+    const a = lijstVolgorde.indexOf(laatsteKeuze), b = lijstVolgorde.indexOf(id);
+    if (shift && a >= 0 && b >= 0) {
+      for (const x of lijstVolgorde.slice(Math.min(a, b), Math.max(a, b) + 1)) staat.selectie[aan ? 'add' : 'delete'](x);
+      zetGekozen();
+      if (shift) getSelection().removeAllRanges();
+    } else kies(id, aan);
+    laatsteKeuze = id;
+  }
+
   /* ---------- details ---------- */
   function toonDetails(it, knop) {
     const d = $('details');
@@ -1036,7 +1265,11 @@
       kleur.type = 'button'; kleur.className = 'knop'; kleur.textContent = it.nieuw ? 'Maak zwart' : 'Maak rood';
       kleur.title = it.nieuw ? 'Niet meer nieuw: de regel wordt zwart in Excel' : 'Markeer als nieuw: de regel wordt rood in Excel';
       kleur.onclick = () => zetInRij({ soort: 'kleur', item: kaal(it), rood: !it.nieuw, omschrijving: `${titelVan(it)} ${it.nieuw ? 'zwart' : 'rood'} gemaakt` });
-      knoppen.append(bewerk, kleur);
+      const sel = document.createElement('button');
+      sel.type = 'button'; sel.className = 'knop'; sel.textContent = staat.selectie.has(it.id) ? 'Deselecteren' : 'Selecteren';
+      sel.title = 'Meerdere items tegelijk zwart maken, verwijderen of kopiëren (ook met Ctrl+klik op een item)';
+      sel.onclick = () => { sluitDetails(); kies(it.id); };
+      knoppen.append(bewerk, kleur, sel);
     }
     const a = document.createElement('a');
     a.className = 'knop'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = it.spook ? 'Open in Excel' : 'Open cel in Excel';
