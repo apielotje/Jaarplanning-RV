@@ -704,6 +704,19 @@ async function deel2(xlsx) {
     await page.waitForFunction(() => /Ongedaan gemaakt/.test(document.querySelector('#toast').textContent));
     check('controle ongedaan gemaakt', (await Planning.leesBestand(alsAb(huidig))).items.some(i => i.origineel.startsWith('Wo-2-9')));
 
+    // ---------- kop blijft één regel ----------
+    for (const w of ['maand', 'lijst', 'periode']) {
+      await page.click(`#weergaven button[data-w="${w}"]`);
+      for (const b of [1920, 1500, 1366, 1280, 1150, 1024, 960, 860]) {
+        await page.setViewportSize({ width: b, height: 800 });
+        const h = await page.evaluate(() => document.querySelector('.kop').offsetHeight);
+        check(`kop in één regel bij ${b}px (${w})`, h < 50, h);
+      }
+    }
+    await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
+    await page.waitForSelector('.item');
+    await page.setViewportSize({ width: 1500, height: 950 });
+
     // ---------- lijst en selectie ----------
     await page.keyboard.press('l');
     await page.waitForSelector('#lijst:not([hidden]) .lijstrij');
@@ -783,7 +796,7 @@ async function deel2(xlsx) {
       await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
       await page.waitForSelector('.item');
       await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'kalender-test.png') });
-      for (const b of [1280, 1024]) {
+      for (const b of [1500, 1280, 1024, 860]) {
         await page.setViewportSize({ width: b, height: 700 });
         await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, `kop-${b}.png`), clip: { x: 0, y: 0, width: b, height: 120 } });
       }

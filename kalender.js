@@ -318,7 +318,7 @@
     const eind = plus(laatste, 6);
     return {
       rijen, eersteDag: eerste, bevat: x => x >= eerste && x <= eind, buiten: () => false,
-      titel: (staat.weergave === 'lijst' ? 'Lijst · s' : 'S') + `chooljaar ${eerste.slice(0, 4)}-${eind.slice(0, 4)}`, sub: vanTot(eerste, eind),
+      titel: `Schooljaar ${eerste.slice(0, 4)}-${eind.slice(0, 4)}`, sub: vanTot(eerste, eind),
     };
   }
   const hoofdletter = s => s.charAt(0).toUpperCase() + s.slice(1);
