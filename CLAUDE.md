@@ -18,10 +18,15 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
 ## Opbouw
 - `background.js`: klik op het icoon opent `kalender.html` (of gaat naar het open tabblad, ook met `?…` erachter;
   `runtime.getContexts`, dus geen permissie "tabs" nodig).
-- `excelknop.js` (0.9.0, content script op `https://*.sharepoint.com/*`): blauw knopje "Naar kalender" rechtsonder op de
-  Excel-pagina, alleen bij het gekoppelde bestand (sourcedoc-GUID uit `bron.link`, of zelfde pad). Klik = bericht
-  `{ open: 'kalender' }` aan background.js. Niet gemeten in de echte Excel Online: plek (rechtsonder, 64px boven de rand)
-  mogelijk bijstellen.
+- `excelknop.js` (content script op `https://*.sharepoint.com/*`, document_start), alleen bij het gekoppelde bestand
+  (sourcedoc-GUID uit `bron.link`, of zelfde pad). **0.10.0 (gebruiker):** wie de Excel-pagina zelf opent, komt in de
+  kalender: bericht `{ open: 'kalender', vervang: true }`, background.js toont het open kalendertabblad en sluit het
+  Excel-tabblad, of maakt van dat tabblad de kalender. Links naar Excel vanuit de kalender (`naarExcel`: knop Open in
+  Excel, Open cel in Excel, Open SharePoint bij INLOG) krijgen `jprv=excel` en zetten `excelDoorlaten` (tijd, 60 s geldig,
+  voor als SharePoint de parameter weglaat): dan blijft Excel open, ook na verversen (`sessionStorage` `jprv-excel`), met
+  rechtsonder het knopje "Naar kalender" (0.9.0). Niet gemeten in de echte Excel Online: plek van het knopje, en of
+  `jprv=excel` de omleiding van `:x:/r/`-links overleeft (daarom `excelDoorlaten`). `Bron.excelLink` zelf blijft zonder
+  `jprv` (de opgeschoonde `bron.link` komt daaruit).
 - `lib/xlsx.js` (`Xlsx`): zip uitpakken met `DecompressionStream('deflate-raw')`, eigen kleine XML-lezer (geen DOM, draait
   ook in Node), per cel tekst + stukken met kleur (rich text) + vulkleur + letterkleur. Themakleuren met tint zoals Excel
   (thema 8 + 0.8 = `DEEBF7`, thema 9 + 0.6 = `C5E0B4`, gemeten).

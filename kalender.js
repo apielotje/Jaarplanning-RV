@@ -345,7 +345,7 @@
         ONBEKEND: 'Er ging iets mis bij het lezen van de planning.',
       }[code] || e.message;
       melding(tekst + (staat.planning ? ' Je ziet de versie van ' + wanneer(staat.tijd) + '.' : ''), 'fout', code,
-        code === 'INLOG' ? { tekst: 'Open SharePoint', href: Bron.excelLink(staat.bron) } : null);
+        code === 'INLOG' ? { tekst: 'Open SharePoint', href: naarExcel(Bron.excelLink(staat.bron)) } : null);
       console.error('[Jaarplanning RV]', code, e);
     } finally {
       staat.bezig = false;
@@ -382,7 +382,7 @@
     doos.replaceChildren();
     const celLink = cel => {
       const a = document.createElement('a');
-      a.href = Bron.excelLink(staat.bron, staat.planning.blad, cel); a.target = '_blank'; a.rel = 'noopener';
+      a.href = naarExcel(Bron.excelLink(staat.bron, staat.planning.blad, cel)); a.target = '_blank'; a.rel = 'noopener';
       a.className = 'celref'; a.textContent = cel; a.title = 'Open deze cel in Excel';
       return a;
     };
@@ -590,7 +590,7 @@
           if (e.code === 'INLOG' || e.code === 'GEEN_RECHT') {
             op.status = 'slot'; op.fout = e.message; wachten = true;
             await bewaarWachtrij();
-            melding(e.message, 'fout', e.code, { tekst: 'Open SharePoint', href: Bron.excelLink(staat.bron) });
+            melding(e.message, 'fout', e.code, { tekst: 'Open SharePoint', href: naarExcel(Bron.excelLink(staat.bron)) });
             break;
           }
           op.status = 'mislukt'; op.fout = e.message || String(e);
@@ -727,6 +727,13 @@
     teller.title = n ? `${n} ${n === 1 ? 'treffer' : 'treffers'} in beeld` : 'Geen treffers in beeld';
   }
 
+  /** Link naar Excel vanuit de kalender: excelknop.js laat die door (anders stuurt hij de Excel-pagina naar de kalender).
+   * Ook een tijdstempel in storage, voor het geval SharePoint de parameter onderweg weglaat. */
+  function naarExcel(url) { return url + (url.includes('?') ? '&' : '?') + 'jprv=excel'; }
+  document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('a[href*="jprv=excel"]')) chrome.storage.local.set({ excelDoorlaten: Date.now() });
+  }, true);
+
   function teken() {
     queueMicrotask(() => { try { tekenControleTeller(); } catch (e) { console.error(e); } });
     queueMicrotask(tekenZoekTeller);
@@ -742,7 +749,7 @@
     const eenheid = { week: 'week', maand: 'maand', periode: 'periode', jaar: '', lijst: '', checklist: '' }[staat.weergave];
     $('vorige').title = kan ? `Vorige ${eenheid} (←)` : 'Het schooljaar staat helemaal in beeld';
     $('volgende').title = kan ? `Volgende ${eenheid} (→)` : 'Het schooljaar staat helemaal in beeld';
-    $('openExcel').href = staat.bron ? Bron.excelLink(staat.bron) : '#';
+    $('openExcel').href = staat.bron ? naarExcel(Bron.excelLink(staat.bron)) : '#';
     $('openExcel').setAttribute('aria-disabled', String(!staat.bron));
     $('nieuwKnop').setAttribute('aria-disabled', String(!staat.planning));
     if (!staat.bezig) zetStatus();
@@ -1400,7 +1407,7 @@
     }
     const a = document.createElement('a');
     a.className = 'knop'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = it.spook ? 'Open in Excel' : 'Open cel in Excel';
-    a.href = Bron.excelLink(staat.bron, staat.planning.blad, it.spook ? null : it.bron.cel);
+    a.href = naarExcel(Bron.excelLink(staat.bron, staat.planning.blad, it.spook ? null : it.bron.cel));
     knoppen.append(a);
     d.append(knoppen);
 
