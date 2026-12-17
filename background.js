@@ -4,7 +4,8 @@ importScripts('github.js');
  * runtime.getContexts ziet de eigen tabbladen zonder de permissie "tabs" (die zou om je geschiedenis vragen). */
 async function openKalender(zoek = '') {
   const url = chrome.runtime.getURL('kalender.html');
-  const [ctx] = await chrome.runtime.getContexts({ contextTypes: ['TAB'], documentUrls: [url, url + zoek] });
+  // Ook een kalender met iets achter het adres (?weergave=…, ?maand=…) telt als open.
+  const ctx = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).find(c => c.documentUrl && c.documentUrl.split(/[?#]/)[0] === url);
   if (ctx && ctx.tabId >= 0) {
     await chrome.tabs.update(ctx.tabId, { active: true });
     if (ctx.windowId >= 0) await chrome.windows.update(ctx.windowId, { focused: true });
@@ -13,6 +14,8 @@ async function openKalender(zoek = '') {
   }
 }
 chrome.action.onClicked.addListener(() => openKalender());
+// Knopje "Naar kalender" op de Excel-pagina (excelknop.js)
+chrome.runtime.onMessage.addListener((m, afzender) => { if (m && m.open === 'kalender' && afzender.tab) openKalender().catch(() => {}); });
 
 /* Na bijwerken (bijwerken.js) herlaadt de extensie en sluit Chrome het kalendertabblad: open het weer. */
 async function heropenNaUpdate() {

@@ -16,8 +16,12 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   (deel 2 met Playwright uit een tijdelijke map via `NODE_PATH`).
 
 ## Opbouw
-- `background.js`: klik op het icoon opent `kalender.html` (of gaat naar het open tabblad; `runtime.getContexts`, dus
-  geen permissie "tabs" nodig).
+- `background.js`: klik op het icoon opent `kalender.html` (of gaat naar het open tabblad, ook met `?…` erachter;
+  `runtime.getContexts`, dus geen permissie "tabs" nodig).
+- `excelknop.js` (0.9.0, content script op `https://*.sharepoint.com/*`): blauw knopje "Naar kalender" rechtsonder op de
+  Excel-pagina, alleen bij het gekoppelde bestand (sourcedoc-GUID uit `bron.link`, of zelfde pad). Klik = bericht
+  `{ open: 'kalender' }` aan background.js. Niet gemeten in de echte Excel Online: plek (rechtsonder, 64px boven de rand)
+  mogelijk bijstellen.
 - `lib/xlsx.js` (`Xlsx`): zip uitpakken met `DecompressionStream('deflate-raw')`, eigen kleine XML-lezer (geen DOM, draait
   ook in Node), per cel tekst + stukken met kleur (rich text) + vulkleur + letterkleur. Themakleuren met tint zoals Excel
   (thema 8 + 0.8 = `DEEBF7`, thema 9 + 0.6 = `C5E0B4`, gemeten).

@@ -390,6 +390,7 @@ async function deel2(xlsx) {
     await ctx.route('https://voorbeeld.sharepoint.com/**', r => {
       const req = r.request(), url = req.url();
       verzoeken.push(url);
+      if (url.includes('/Doc.aspx')) return r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Excel Online (nep)</body></html>' });
       if (modus === 'inlog') return r.fulfill({ status: 200, contentType: 'text/html', body: '<html>Aanmelden</html>' });
       // Zoals de echte SharePoint (gemeten): POST vanaf chrome-extension:// geweigerd, vanaf SharePoint zelf goed.
       if (req.method() === 'POST') postVan.push((req.headers().origin || '').split(':')[0]);
@@ -465,6 +466,25 @@ async function deel2(xlsx) {
     const opgeslagen = await page.evaluate(() => chrome.storage.local.get('bron').then(x => x.bron.link));
     check('link opgeschoond en lokaal bewaard', !/share=|file=|mobileredirect/.test(opgeslagen) && opgeslagen.includes('sourcedoc=%7B11111111'), opgeslagen);
     check('niets in storage.sync', Object.keys(await page.evaluate(() => chrome.storage.sync.get(null))).length === 0);
+
+    // Knopje "Naar kalender" op de Excel-pagina van dit bestand (excelknop.js), niet op een ander bestand
+    {
+      const excel = await ctx.newPage();
+      await excel.goto('https://voorbeeld.sharepoint.com/teams/Team/_layouts/15/Doc.aspx?sourcedoc=%7B11111111-2222-3333-4444-555555555555%7D&action=default');
+      await excel.waitForSelector('#jprv-knop', { timeout: 5000 }).catch(() => {});
+      check('Excel-pagina: knop Naar kalender', await excel.locator('#jprv-knop').count() === 1);
+      const kalenders = () => ctx.pages().filter(p => p.url().startsWith(`chrome-extension://${id}/kalender.html`)).length;
+      const voor = kalenders();
+      await excel.click('#jprv-knop');
+      await excel.waitForTimeout(500);
+      gelijk('knop opent geen tweede kalender (gaat naar het open tabblad)', kalenders(), voor);
+      await excel.goto('https://voorbeeld.sharepoint.com/teams/Team/_layouts/15/Doc.aspx?sourcedoc=%7B99999999-2222-3333-4444-555555555555%7D&action=default');
+      await excel.waitForTimeout(800);
+      gelijk('ander Excel-bestand: geen knop', await excel.locator('#jprv-knop').count(), 0);
+      if (process.env.SCHERMAFDRUK) { await excel.goBack(); await excel.waitForSelector('#jprv-knop'); await excel.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'excelknop.png') }); }
+      await excel.close();
+      await page.bringToFront();
+    }
 
     gelijk('maandtitel', (await page.textContent('#maand')).trim(), 'augustus 2026');
     const opening = page.locator('.item', { hasText: 'Vliegerdag' });
