@@ -698,8 +698,38 @@
   }
 
   /* ---------- tekenen ---------- */
+  /** Tekst als stukken, met het zoekwoord in een <mark> (geel oplichten). Zonder zoekwoord gewoon de tekst. */
+  function metZoekwoord(tekst) {
+    if (!staat.zoek) return [tekst];
+    const stukken = [], laag = tekst.toLowerCase(), n = staat.zoek.length;
+    let i = 0, j;
+    while ((j = laag.indexOf(staat.zoek, i)) >= 0) {
+      if (j > i) stukken.push(tekst.slice(i, j));
+      const m = document.createElement('mark'); m.className = 'zoekwoord'; m.textContent = tekst.slice(j, j + n);
+      stukken.push(m); i = j + n;
+    }
+    if (i < tekst.length) stukken.push(tekst.slice(i));
+    return stukken;
+  }
+
+  /** Zoeken zichtbaar maken: body.zoekt (andere items vervagen), zoekveld geel, teller in het veld (treffers in beeld). */
+  function tekenZoekTeller() {
+    const z = !!staat.zoek, teller = $('zoekTeller');
+    document.body.classList.toggle('zoekt', z);
+    $('zoek').classList.toggle('actief', z);
+    teller.hidden = !z;
+    if (!z) return;
+    const n = staat.weergave === 'lijst' ? document.querySelectorAll('#lijst .lijstrij').length
+      : staat.weergave === 'checklist' ? document.querySelectorAll('#checklist .checkrij').length
+      : document.querySelectorAll('#raster .item.zoektreffer').length;
+    teller.textContent = String(n);
+    teller.classList.toggle('geen', !n);
+    teller.title = n ? `${n} ${n === 1 ? 'treffer' : 'treffers'} in beeld` : 'Geen treffers in beeld';
+  }
+
   function teken() {
     queueMicrotask(() => { try { tekenControleTeller(); } catch (e) { console.error(e); } });
+    queueMicrotask(tekenZoekTeller);
     const b = bereik();
     $('maand').textContent = b.titel;
     $('maand').title = b.sub || '';
@@ -957,9 +987,9 @@
       + (it.wacht ? ' wacht' : '') + (it.weg ? ' weg' : '') + (staat.selectie.has(it.id) ? ' gekozen' : '');
     b.dataset.id = it.id;
     const titel = it.titel || it.origineel.trim();
-    if (staat.zoek && (titel + ' ' + it.origineel).toLowerCase().includes(staat.zoek)) b.classList.add('treffer');
+    if (staat.zoek && (titel + ' ' + it.origineel).toLowerCase().includes(staat.zoek)) b.classList.add('zoektreffer');
     if (it.tijd) { const t = document.createElement('span'); t.className = 'tijd'; t.textContent = it.tijd; b.append(t); }
-    b.append(titel);
+    b.append(...metZoekwoord(titel));
     b.title = it.origineel.trim() + (it.nieuw ? '\n(nieuw)' : '') + (it.let_op.length ? '\nLet op: ' + it.let_op.join(', ') : '')
       + (it.wacht ? '\n(wacht op Excel)' : '\nCtrl+klik: selecteren');
     b.onclick = e => {
@@ -1213,7 +1243,7 @@
     td(it.tijd || '', 'tijd');
     const tt = td('', 'titel');
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'lijst-titel'; b.textContent = it.titel || it.origineel.replace(/\s+/g, ' ').trim();
+    b.type = 'button'; b.className = 'lijst-titel'; b.append(...metZoekwoord(it.titel || it.origineel.replace(/\s+/g, ' ').trim()));
     b.title = it.origineel.trim() + (it.let_op.length ? '\nLet op: ' + it.let_op.join(', ') : '') + (it.wacht ? '\n(wacht op Excel)' : '');
     b.onclick = e => { e.stopPropagation(); toonDetails(it, b); };
     tt.append(b);

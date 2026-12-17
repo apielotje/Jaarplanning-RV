@@ -47,7 +47,17 @@ h1 { font-size: 14px; margin: 0; font-weight: 600; white-space: nowrap; }
 .draait svg { animation: draai 1s linear infinite; }
 @keyframes draai { to { transform: rotate(360deg); } }
 .schakel { display: inline-flex; align-items: center; gap: 4px; color: var(--zacht); white-space: nowrap; cursor: pointer; }
+/* zoeken: veld wordt geel zodra er iets in staat, teller rechts in het veld */
+.zoekdoos { position: relative; display: inline-flex; }
 #zoek { height: 28px; width: 130px; padding: 0 8px; border: 1px solid var(--lijn); border-radius: var(--rond); }
+#zoek.actief { background: #fff3bf; border-color: #b58100; box-shadow: 0 0 0 1px #b58100; padding-right: 6px; font-weight: 600; }
+#zoek.actief::-webkit-search-cancel-button { margin-right: 26px; }
+.zoekteller {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); pointer-events: none;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  background: #1f2328; color: #ffd33d;
+}
+.zoekteller.geen { background: var(--nieuw); color: #fff; }
 .status { color: var(--zacht); font-size: 11px; white-space: nowrap; }
 
 .melding { margin: 10px 16px 0; padding: 10px 12px; border-radius: var(--rond); background: #fff4ce; border: 1px solid #f2d675; }
@@ -190,7 +200,17 @@ dialog.breed { width: 920px; }
 .item.heleweek { background: rgba(255, 255, 255, .65); border-left-style: dashed; }
 .item.letop::after { content: " ⚠"; color: #9a6700; }
 .item.verborgen { display: none; }
-.item.treffer { outline: 2px solid #f2b600; }
+/* zoeken: treffers fel geel met donkere rand, de rest vervaagt; het gezochte woord licht op */
+.item.zoektreffer {
+  background: #ffe066; border-left-color: #9a6700; color: #1f2328;
+  box-shadow: inset 0 0 0 1px #b58100;
+}
+.item.zoektreffer:hover { background: #ffd43b; }
+.item.zoektreffer.nieuw { color: #a40e13; border-left-color: var(--nieuw); }
+body.zoekt #raster .item:not(.zoektreffer) { opacity: .28; }
+body.zoekt #raster .item:not(.zoektreffer):hover { opacity: .7; }
+mark.zoekwoord { background: #1f2328; color: #ffd33d; border-radius: 2px; padding: 0 1px; }
+.lijstrij mark.zoekwoord, .item.nieuw mark.zoekwoord { color: #ffd33d; }
 
 .leeg { margin: auto; text-align: center; color: var(--zacht); max-width: 420px; }
 .leeg h2 { color: var(--tekst); font-size: 16px; }

@@ -36,7 +36,10 @@
     </div>
     <div class="kop-rechts">
       <div id="labels" class="labels" role="group" aria-label="Labels tonen"></div>
-      <input type="search" id="zoek" placeholder="Zoeken…" aria-label="Zoeken in de planning">
+      <span class="zoekdoos">
+        <input type="search" id="zoek" placeholder="Zoeken…" aria-label="Zoeken in de planning">
+        <span id="zoekTeller" class="zoekteller" aria-live="polite" hidden></span>
+      </span>
       <span id="status" class="status"></span>
       <button id="controleKnop" class="knop icoon" title="Controle: notatie en foute datums" aria-label="Controle">
         <svg viewBox="0 0 20 20"><path d="M4 10.5l3.5 3.5L16 5.5"/></svg>

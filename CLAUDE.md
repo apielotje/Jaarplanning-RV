@@ -109,7 +109,7 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   lesweek, thema (rode stukken rood), items voor de hele week; achtergrond = kleur uit Excel. Dagen krijgen een zachte
   tint als de week een andere kleur heeft dan de meest voorkomende (vakantie, finish, eindweek). Overleggen grijs.
   Klik op een item = details met de originele regel, cel en regelnummer en "Open deze cel in Excel".
-  Schakelaars Overleggen / Alleen nieuw (`chrome.storage.local.weergave`), zoeken markeert. `activeCell` in de Excel-link gecontroleerd op het echte bestand (2026-12-16): Excel Online opent op die cel. Pijltjes = maand, T = vandaag,
+  Schakelaars Overleggen / Alleen nieuw (`chrome.storage.local.weergave`). **Zoeken** (0.8.1, gebruiker: meer contrast): treffer = `.item.zoektreffer` (fel geel, donkere rand), andere items vervagen (`body.zoekt`), het woord licht op (`mark.zoekwoord`, ook in de lijst), zoekveld geel met teller (treffers in beeld, rood bij 0). Klasse niet `treffer` noemen: die is van de checklist-chips en maakte de markering onzichtbaar. `activeCell` in de Excel-link gecontroleerd op het echte bestand (2026-12-16): Excel Online opent op die cel. Pijltjes = maand, T = vandaag,
   Esc = details dicht. `?maand=jjjj-mm` in het adres. Laatste versie in `chrome.storage.local.cache` (direct tonen),
   vernieuwt bij openen en als het tabblad na 5 min weer zichtbaar wordt.
   **Bewerken:** knop Nieuw (N), plus per dag (en dubbelklik) en per week (hele week), Bewerken / Maak zwart / Maak rood

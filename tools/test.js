@@ -509,8 +509,20 @@ async function deel2(xlsx) {
     gelijk('volgende maand', (await page.textContent('#maand')).trim(), 'september 2026');
     check('pizzacursus staat op 1 september', await page.locator('.cel.dag:not(.buiten)', { hasText: 'Pizzacursus' }).count() >= 1);
     await page.fill('#zoek', 'bootjes');
-    gelijk('zoeken markeert', await page.locator('.item.treffer').count(), 1);
+    gelijk('zoeken markeert', await page.locator('.item.zoektreffer').count(), 1);
+    gelijk('zoektreffer is geen checklist-chip', await page.locator('.item.treffer').count(), 0);
+    gelijk('zoekwoord licht op', (await page.locator('.item.zoektreffer mark.zoekwoord').first().textContent()).toLowerCase(), 'bootjes');
+    gelijk('teller in het zoekveld', (await page.textContent('#zoekTeller')).trim(), '1');
+    check('zoekveld geel en body.zoekt', await page.evaluate(() => document.body.classList.contains('zoekt') && document.getElementById('zoek').classList.contains('actief')));
+    check('andere items vervagen', await page.evaluate(() => {
+      const ander = document.querySelector('#raster .item:not(.zoektreffer)'), raak = document.querySelector('#raster .item.zoektreffer');
+      return ander && Number(getComputedStyle(ander).opacity) < .5 && Number(getComputedStyle(raak).opacity) === 1;
+    }));
+    if (process.env.SCHERMAFDRUK) await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'zoeken.png') });
+    await page.fill('#zoek', 'bestaatniet');
+    check('geen treffers: rode teller 0', await page.evaluate(() => { const t = document.getElementById('zoekTeller'); return !t.hidden && t.textContent === '0' && t.classList.contains('geen'); }));
     await page.fill('#zoek', '');
+    check('leeg zoekveld: alles weer normaal', await page.evaluate(() => !document.body.classList.contains('zoekt') && document.getElementById('zoekTeller').hidden));
 
     // ---------- bewerken ----------
     await page.click('#vorige');
