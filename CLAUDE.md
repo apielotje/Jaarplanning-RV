@@ -95,6 +95,11 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   Verwijderen. Eén wachtrij-opdracht `bulk` -> `Bewerk.bulk(doc, planning, items, 'kleur'|'verwijderen', rood)`: per cel
   op een kladversie (kleur eerst alles samen, anders één voor één; weghalen van onder naar boven), mislukte cel overgeslagen
   (`overgeslagen`, in de melding). Eén versie, één keer ongedaan maken. Esc heft de selectie op.
+- **Checklist** (weergave `checklist`, toets C): blad met "checklist" in de naam (`planning.checklist { blad, punten }`,
+  lib/checklist.js). Opbouw van dat blad niet gemeten: elke rij met tekst = punt (cellen · gescheiden, `hoofd` = langste
+  cel), rij met één vette/gekleurde cel = kopje. Advies per punt = woordvergelijking met alle items (groen = waarschijnlijk,
+  gestippeld = lijkt erop, anders "niet gevonden" + "In planning" = formulier met titel). Afvinken alleen lokaal
+  (`checklistKlaar`, sleutel = tekst), Excel verandert niet.
 - Wachtende items: ◷ en doorzichtig, **geen** gestippelde rand (gebruiker).
 - `kalender.html/.css/.js`: weergaven **Week / Maand / Periode / Schooljaar** (knoppen in de kop, toetsen W/M/P/J,
   bewaard in `weergave.weergave`, adres `?weergave=…&datum=jjjj-mm-dd`; oud `?maand=jjjj-mm` werkt nog). `bereik()`

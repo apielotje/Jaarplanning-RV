@@ -5,6 +5,7 @@
  *  - chrome.storage.local `cache`    { link, tijd, meta, data } : laatst opgehaalde planning, zodat de kalender meteen iets toont
  *  - chrome.storage.local `weergave` { labels, toon, weergave, weekend, gekanteld }   (weergave: week|maand|periode|jaar|lijst)
  *  - chrome.storage.local `wachtrij` [ bewerking ]        : wijzigingen die nog naar Excel moeten
+ *  - chrome.storage.local `checklistKlaar` { sleutel: datum } : afgewerkte checklistpunten (alleen hier, niet in Excel)
  * Namen uit de planning blijven op deze computer; er gaat niets naar een andere plek dan SharePoint.
  *
  * Bewerken: elke wijziging gaat eerst in de wachtrij en wordt meteen (als "wacht op Excel") in de kalender getoond.
@@ -66,7 +67,9 @@
 
   /* ---------- opstarten ---------- */
   async function start() {
-    const { bron, cache, weergave, wachtrij } = await chrome.storage.local.get(['bron', 'cache', 'weergave', 'wachtrij']);
+    const { bron, cache, weergave, wachtrij, checklistKlaar, checklistVerberg } = await chrome.storage.local.get(['bron', 'cache', 'weergave', 'wachtrij', 'checklistKlaar', 'checklistVerberg']);
+    staat.klaar = checklistKlaar || {};
+    staat.verbergKlaar = !!checklistVerberg;
     if (weergave) {
       if (weergave.toon) staat.toon = { nieuw: weergave.toon.nieuw !== false, gewoon: weergave.toon.gewoon !== false };
       else if (weergave.alleenNieuw) staat.toon.gewoon = false; // oude instelling
@@ -135,7 +138,7 @@
       else if (e.key === 'Escape') { if ($('details').hidden && !rijOpen && staat.selectie.size) wisSelectie(); sluitDetails(); wisselWachtrij(false); }
     });
     document.addEventListener('click', e => {
-      if (!$('details').hidden && !e.target.closest('#details, .item, .lijst-titel')) sluitDetails();
+      if (!$('details').hidden && !e.target.closest('#details, .item, .lijst-titel, .treffer')) sluitDetails();
       if (rijOpen && !e.target.closest('#wachtrij')) wisselWachtrij(false);
     });
     document.addEventListener('visibilitychange', async () => {
@@ -246,8 +249,8 @@
   /* "periode 2" -> "P2" (korter in de kop en de weekkolom) */
   const kortP = t => String(t || '').replace(/periode\s*(\d+)/gi, 'P$1');
 
-  const WEERGAVEN = { week: 'Week', maand: 'Maand', periode: 'Periode', jaar: 'Schooljaar', lijst: 'Lijst' };
-  const TOETS = { w: 'week', m: 'maand', p: 'periode', j: 'jaar', l: 'lijst' };
+  const WEERGAVEN = { week: 'Week', maand: 'Maand', periode: 'Periode', jaar: 'Schooljaar', lijst: 'Lijst', checklist: 'Checklist' };
+  const TOETS = { w: 'week', m: 'maand', p: 'periode', j: 'jaar', l: 'lijst', c: 'checklist' };
 
   /* Periodes in volgorde, elk met zijn weken (op datum). */
   function periodesVan(p) {
@@ -318,7 +321,7 @@
     const eind = plus(laatste, 6);
     return {
       rijen, eersteDag: eerste, bevat: x => x >= eerste && x <= eind, buiten: () => false,
-      titel: `Schooljaar ${eerste.slice(0, 4)}-${eind.slice(0, 4)}`, sub: vanTot(eerste, eind),
+      titel: (staat.weergave === 'checklist' ? 'Checklist · s' : 'S') + `chooljaar ${eerste.slice(0, 4)}-${eind.slice(0, 4)}`, sub: vanTot(eerste, eind),
     };
   }
   const hoofdletter = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -704,9 +707,9 @@
     for (const k of document.querySelectorAll('#weergaven button')) k.setAttribute('aria-pressed', String(k.dataset.w === staat.weergave));
     $('kantel').hidden = staat.weergave !== 'periode';
     $('kantel').setAttribute('aria-pressed', String(staat.gekanteld));
-    const kan = staat.weergave !== 'jaar' && staat.weergave !== 'lijst';
+    const kan = !['jaar', 'lijst', 'checklist'].includes(staat.weergave);
     $('vorige').disabled = $('volgende').disabled = !kan;
-    const eenheid = { week: 'week', maand: 'maand', periode: 'periode', jaar: '', lijst: '' }[staat.weergave];
+    const eenheid = { week: 'week', maand: 'maand', periode: 'periode', jaar: '', lijst: '', checklist: '' }[staat.weergave];
     $('vorige').title = kan ? `Vorige ${eenheid} (←)` : 'Het schooljaar staat helemaal in beeld';
     $('volgende').title = kan ? `Volgende ${eenheid} (→)` : 'Het schooljaar staat helemaal in beeld';
     $('openExcel').href = staat.bron ? Bron.excelLink(staat.bron) : '#';
@@ -718,6 +721,7 @@
     const raster = $('raster'), leeg = $('leeg');
     raster.replaceChildren();
     $('lijst').hidden = true;
+    $('checklist').hidden = true;
     ruimSelectieOp();
     if (!staat.planning) {
       raster.hidden = true; leeg.hidden = false;
@@ -728,6 +732,7 @@
     }
     leeg.hidden = true;
     if (staat.weergave === 'lijst') { raster.hidden = true; tekenLijst(); return; }
+    if (staat.weergave === 'checklist') { raster.hidden = true; tekenChecklist(); return; }
     raster.hidden = false;
 
     const p = staat.planning;
@@ -1234,6 +1239,90 @@
     laatsteKeuze = id;
   }
 
+  /* ---------- checklist (tabblad 2) ----------
+   * Elk punt met advies: staat het al in de planning (lib/checklist.js)? Afvinken = alleen op deze computer
+   * (chrome.storage.local.checklistKlaar, sleutel = de tekst van het punt), Excel verandert niet. Klik op een treffer =
+   * details van dat item; "In planning" opent het formulier met de tekst als titel. */
+  const puntSleutel = pt => pt.tekst.toLowerCase();
+  function tekenChecklist() {
+    const doos = $('checklist'), p = staat.planning;
+    doos.hidden = false;
+    const punten = (p.checklist && p.checklist.punten) || [];
+    const items = zichtbareItems().filter(it => !it.weg);
+    const samen = document.createElement('div');
+    samen.className = 'lijstsamen';
+    const rol = document.createElement('div');
+    rol.className = 'lijstrol';
+    if (!punten.length) {
+      samen.textContent = p.checklist ? 'Het blad "' + p.checklist.blad + '" is leeg.' : 'Er is geen blad "Checklist" in dit bestand.';
+      doos.replaceChildren(samen);
+      return;
+    }
+    const tabel = document.createElement('table');
+    tabel.className = 'lijsttabel checklisttabel';
+    tabel.innerHTML = '<thead><tr><th class="k" title="Afgewerkt (alleen op deze computer)">✓</th><th>Punt</th><th>Staat in de planning?</th><th class="celnaam">Cel</th></tr></thead>';
+    const tb = document.createElement('tbody');
+    let nKlaar = 0, nGevonden = 0, nTotaal = 0;
+    for (const pt of punten) {
+      if (pt.kop) {
+        const tr = document.createElement('tr'); tr.className = 'periodekop';
+        const th = document.createElement('th'); th.colSpan = 4; th.textContent = pt.tekst;
+        tr.append(th); tb.append(tr); continue;
+      }
+      nTotaal++;
+      const klaar = !!staat.klaar[puntSleutel(pt)];
+      const treffers = Checklist.advies(pt, items);
+      if (klaar) nKlaar++;
+      if (treffers.length) nGevonden++;
+      if (staat.zoek && !pt.tekst.toLowerCase().includes(staat.zoek)) continue;
+      if (klaar && staat.verbergKlaar) continue;
+      const tr = document.createElement('tr');
+      tr.className = 'checkrij' + (klaar ? ' klaar' : '');
+      const k = document.createElement('td'); k.className = 'k';
+      const c = document.createElement('input'); c.type = 'checkbox'; c.checked = klaar; c.setAttribute('aria-label', 'Afgewerkt');
+      c.onchange = async () => {
+        if (c.checked) staat.klaar[puntSleutel(pt)] = vandaag(); else delete staat.klaar[puntSleutel(pt)];
+        await chrome.storage.local.set({ checklistKlaar: staat.klaar });
+        teken();
+      };
+      k.append(c);
+      const t = document.createElement('td'); t.className = 'titel puntnaam'; t.textContent = pt.tekst; t.title = pt.tekst;
+      const a = document.createElement('td'); a.className = 'advies';
+      if (treffers.length) {
+        for (const { item, score } of treffers) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'treffer' + (score >= 0.75 ? ' sterk' : '') + (item.nieuw ? ' nieuw' : '');
+          const w = p.weken.find(x => x.id === item.week);
+          b.textContent = `${wanneerTekst(item) || (w ? 'week ' + w.nr : '')} ${item.titel || item.origineel.trim()}`.trim();
+          b.title = (score >= 0.75 ? 'Staat er waarschijnlijk al in' : 'Lijkt erop') + ` (${Math.round(score * 100)}%)\n` + item.origineel.trim();
+          b.onclick = e => { e.stopPropagation(); toonDetails(item, b); };
+          a.append(b);
+        }
+      } else {
+        const n = document.createElement('span'); n.className = 'zacht'; n.textContent = 'niet gevonden';
+        const plusB = document.createElement('button');
+        plusB.type = 'button'; plusB.className = 'knop klein'; plusB.textContent = '+ In planning';
+        plusB.title = 'Nieuw item met deze tekst als titel';
+        plusB.onclick = () => openFormulier(null, { datum: vandaag(), titel: pt.hoofd || pt.tekst });
+        a.append(n, plusB);
+      }
+      const cel = document.createElement('td'); cel.className = 'celnaam'; cel.textContent = pt.cel;
+      tr.append(k, t, a, cel);
+      tb.append(tr);
+    }
+    tabel.append(tb);
+    rol.append(tabel);
+    samen.textContent = `${nTotaal} punten · ${nKlaar} afgewerkt · ${nGevonden} gevonden in de planning. Afvinken blijft op deze computer; Excel verandert niet.`;
+    const v = document.createElement('label'); v.className = 'vink';
+    const vc = document.createElement('input'); vc.type = 'checkbox'; vc.checked = staat.verbergKlaar;
+    vc.onchange = () => { staat.verbergKlaar = vc.checked; chrome.storage.local.set({ checklistVerberg: vc.checked }); teken(); };
+    v.append(vc, ' Afgewerkte verbergen');
+    samen.append(v);
+    const oud = doos.querySelector('.lijstrol'), was = oud ? oud.scrollTop : 0;
+    doos.replaceChildren(samen, rol);
+    rol.scrollTop = was;
+  }
+
   /* ---------- details ---------- */
   function toonDetails(it, knop) {
     const d = $('details');
@@ -1327,7 +1416,7 @@
   function openFormulier(item, start = {}) {
     if (!staat.planning) return;
     staat.bewerk = item;
-    const v = item ? Bewerk.waardenVan(item) : { titel: '', datum: start.datum || vandaag(), tot: null, tijd: '', soort: 'activiteit', heleWeek: !!start.heleWeek, week: start.week || null, rood: true };
+    const v = item ? Bewerk.waardenVan(item) : { titel: start.titel || '', datum: start.datum || vandaag(), tot: null, tijd: '', soort: 'activiteit', heleWeek: !!start.heleWeek, week: start.week || null, rood: true };
     if (item) v.rood = true; // gewijzigd = rood (afspraak); uitvinken mag
     $('fKop').textContent = item ? 'Item bewerken' : 'Nieuw item';
     $('fTitel').value = v.titel;

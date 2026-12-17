@@ -26,6 +26,7 @@
           <button type="button" data-w="periode" title="Periode (P)">Periode</button>
           <button type="button" data-w="jaar" title="Schooljaar (J)">Schooljaar</button>
           <button type="button" data-w="lijst" title="Lijst: alle items onder elkaar, om te selecteren en te kopiëren (L)">Lijst</button>
+          <button type="button" data-w="checklist" title="Checklist (tabblad 2) met advies: staat het al in de planning? (C)">Checklist</button>
         </div>
         <button type="button" id="kantel" class="knop icoon" title="Kantelen: weken naast elkaar zoals in Excel" aria-label="Kantelen" hidden>
           <svg viewBox="0 0 20 20"><path d="M4 7h12M13 4l3 3-3 3M16 13H4M7 10l-3 3 3 3"/></svg>
@@ -58,6 +59,7 @@
   <main>
     <div id="raster" class="raster" role="grid" aria-labelledby="maand"></div>
     <div id="lijst" class="lijst" hidden></div>
+    <div id="checklist" class="lijst" hidden></div>
     <div id="leeg" class="leeg" hidden></div>
   </main>
 
@@ -195,6 +197,7 @@
   <script src="github.js"></script>
   <script src="map.js"></script>
   <script src="lib/xlsx.js"></script>
+  <script src="lib/checklist.js"></script>
   <script src="lib/planning.js"></script>
   <script src="lib/bron.js"></script>
   <script src="lib/bewerk.js"></script>

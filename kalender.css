@@ -386,3 +386,13 @@ body.met-selectie .lijsttabel { margin-bottom: 70px; }
 .lijsttabel tbody + tbody tr:first-child td { border-top: 1px solid var(--lijn); }
 .bijzonder th { text-align: left; padding: 4px 10px 4px 59px; font-size: 12px; font-weight: 600; background: var(--weekkleur); border-top: 1px solid var(--lijn); }
 .lijsttabel tbody + tbody tr.periodekop th { border-top: 1px solid var(--lijn); }
+.checklisttabel .advies { white-space: normal; width: 45%; }
+.checklisttabel td.puntnaam { width: 55%; }
+.checkrij.klaar .puntnaam { text-decoration: line-through; color: var(--zacht); }
+.treffer { display: inline-block; max-width: 100%; margin: 1px 4px 1px 0; padding: 1px 7px; border: 1px dashed #afb8c1; border-radius: 10px;
+  background: #fff; font: inherit; font-size: 12px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.treffer.sterk { border-style: solid; border-color: #2da44e; background: #dafbe1; }
+.treffer.nieuw { color: var(--nieuw); }
+.treffer:hover { filter: brightness(.96); }
+.advies .knop.klein { margin-left: 8px; }
+.lijstsamen label.vink { height: auto; margin-left: 8px; color: var(--tekst); }

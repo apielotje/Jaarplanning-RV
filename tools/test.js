@@ -12,8 +12,8 @@ const zlib = require('zlib');
 const fs = require('fs');
 
 const ext = path.resolve(__dirname, '..');
-for (const f of ['lib/xlsx.js', 'lib/planning.js', 'lib/bron.js', 'lib/bewerk.js', 'lib/opslaan.js', 'lib/controle.js']) require(path.join(ext, f));
-const { Xlsx, Planning, Bron, Bewerk, Opslaan } = globalThis;
+for (const f of ['lib/xlsx.js', 'lib/checklist.js', 'lib/planning.js', 'lib/bron.js', 'lib/bewerk.js', 'lib/opslaan.js', 'lib/controle.js']) require(path.join(ext, f));
+const { Xlsx, Planning, Bron, Bewerk, Opslaan, Checklist } = globalThis;
 
 let fouten = 0, goed = 0;
 function check(naam, ok, extra) {
@@ -70,7 +70,7 @@ function maakXlsx(cellen) {
     'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Checklist" sheetId="2" r:id="rId2"/><sheet name="PLANNING &amp; ZO" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="worksheet" Target="/xl/worksheets/sheet2.xml"/><Relationship Id="rId3" Type="theme" Target="theme/theme1.xml"/></Relationships>`,
     'xl/worksheets/sheet1.xml': sheet,
-    'xl/worksheets/sheet2.xml': '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Koffieoverleg</t></is></c></row></sheetData></worksheet>',
+    'xl/worksheets/sheet2.xml': '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Koffieoverleg</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Pizzacursus voor iedereen</t></is></c><c r="B2" t="inlineStr"><is><t>sep</t></is></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>Kerstpakketten bestellen</t></is></c></row></sheetData></worksheet>',
     'xl/sharedStrings.xml': `<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${sst.length}" uniqueCount="${sst.length}">${sst.join('')}</sst>`,
     'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
       <fonts count="2"><font><sz val="8"/><color theme="1"/><name val="Arial"/></font><font><sz val="8"/><color rgb="FFFF0000"/><name val="Arial"/></font></fonts>
@@ -125,6 +125,10 @@ async function deel1() {
 
   const p = await Planning.leesBestand(ab);
   gelijk('blad gekozen (niet Checklist)', p.blad, 'PLANNING & ZO');
+  gelijk('checklist gelezen', p.checklist && [p.checklist.blad, p.checklist.punten.map(x => x.tekst)], ['Checklist', ['Koffieoverleg', 'Pizzacursus voor iedereen · sep', 'Kerstpakketten bestellen']]);
+  const adv = t => Checklist.advies(p.checklist.punten.find(x => x.tekst.startsWith(t)), p.items).map(a => a.item.titel);
+  check('checklist advies: gevonden', adv('Pizza').includes('Pizzacursus') && adv('Koffie').some(t => /Koffieoverleg/.test(t)), [adv('Pizza'), adv('Koffie')]);
+  gelijk('checklist advies: niet gevonden', adv('Kerst'), []);
   gelijk('aantal weken', p.weken.length, 6);
   gelijk('periodes', p.periodes.map(x => x.naam + ':' + x.weken.length), ['periode 1:3', 'periode 2:3']);
   gelijk('geen problemen', p.problemen, []);
@@ -705,7 +709,7 @@ async function deel2(xlsx) {
     check('controle ongedaan gemaakt', (await Planning.leesBestand(alsAb(huidig))).items.some(i => i.origineel.startsWith('Wo-2-9')));
 
     // ---------- kop blijft één regel ----------
-    for (const w of ['maand', 'lijst', 'periode']) {
+    for (const w of ['maand', 'lijst', 'periode', 'checklist']) {
       await page.click(`#weergaven button[data-w="${w}"]`);
       for (const b of [1920, 1500, 1366, 1280, 1150, 1024, 960, 860]) {
         await page.setViewportSize({ width: b, height: 800 });
@@ -755,6 +759,21 @@ async function deel2(xlsx) {
     check('bulk verwijderen in Excel', !(await inExcel('Fietsenstalling')));
     await page.click('#toast button');
     await page.waitForFunction(() => /Ongedaan gemaakt/.test(document.querySelector('#toast').textContent));
+
+    // ---------- checklist ----------
+    await page.keyboard.press('c');
+    await page.waitForSelector('#checklist:not([hidden]) .checkrij');
+    gelijk('checklist: punten', await tel('.checkrij'), 3);
+    check('checklist: advies gevonden', (await page.locator('.checkrij', { hasText: 'Pizzacursus' }).locator('.treffer').count()) >= 1);
+    check('checklist: niet gevonden + In planning', (await page.locator('.checkrij', { hasText: 'Kerstpakketten' }).textContent()).includes('niet gevonden'));
+    await page.locator('.checkrij', { hasText: 'Kerstpakketten' }).locator('input').check();
+    gelijk('checklist: afvinken bewaard', Object.keys(await page.evaluate(() => chrome.storage.local.get('checklistKlaar').then(x => x.checklistKlaar))), ['kerstpakketten bestellen']);
+    await page.locator('.checkrij', { hasText: 'Kerstpakketten' }).locator('button:has-text("In planning")').click();
+    gelijk('checklist: formulier met titel', await page.inputValue('#fTitel'), 'Kerstpakketten bestellen');
+    await page.click('#fAnnuleer');
+    if (process.env.SCHERMAFDRUK) await page.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'checklist.png') });
+    await page.goto(`chrome-extension://${id}/kalender.html?maand=2026-08`);
+    await page.waitForSelector('.item');
 
     // ---------- bijwerken vanaf GitHub ----------
     await page.evaluate(() => chrome.storage.local.remove('update'));
