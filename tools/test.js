@@ -721,6 +721,7 @@ async function deel2(xlsx) {
     await page.keyboard.press('l');
     await page.waitForSelector('#lijst:not([hidden]) .lijstrij');
     check('lijst: raster weg, één regel per item (geen weekkoppen)', await page.isHidden('#raster') && await tel('#lijst tbody[data-ma]') >= 3 && await tel('#lijst .weekkop') === 0);
+    check('lijst: periodekopjes en vakantieweken', await tel('#lijst .periodekop') === 2 && (await page.locator('#lijst .bijzonder').allTextContents()).some(t => t.includes('Kerstvakantie')));
     check('lijst: één vinkje per rij', await tel('#lijst tbody input') === await tel('#lijst .lijstrij:not(.wacht)'));
     for (const k of ['activiteit', 'vergadering', 'student']) await page.click('.labelknop.' + k);
     const alleenRood = await page.locator('.lijstrij').evaluateAll(r => r.map(x => x.classList.contains('nieuw')));

@@ -384,3 +384,5 @@ body.met-selectie .lijsttabel { margin-bottom: 70px; }
 .lijsttabel td.titel { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .lijsttabel .weeknaam { width: 1%; color: var(--zacht); font-size: 12px; }
 .lijsttabel tbody + tbody tr:first-child td { border-top: 1px solid var(--lijn); }
+.bijzonder th { text-align: left; padding: 4px 10px 4px 59px; font-size: 12px; font-weight: 600; background: var(--weekkleur); border-top: 1px solid var(--lijn); }
+.lijsttabel tbody + tbody tr.periodekop th { border-top: 1px solid var(--lijn); }

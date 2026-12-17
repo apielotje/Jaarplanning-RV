@@ -87,7 +87,8 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   kolommen en dagen als rijen, zoals in Excel. **Vandaag** scrolt naar vandaag (of de eerstvolgende week in de planning)
   en laat die cel even oplichten.
 - **Lijst** (weergave `lijst`, toets L): het hele schooljaar als platte tabel, één regel per item, geen
-  weekkoppen (week · P, wanneer, tijd, titel met …, label, cel), volgt de labelknopjes, zoeken filtert hier. Klik op rij = selecteren (Shift = reeks), titel = details,
+  weekkoppen (week · P, wanneer, tijd, titel met …, label, cel); wel periodekopjes en een dunne gekleurde regel voor
+  bijzondere weken (andere kleur: vakantie e.d.), ook zonder items; geen vinkjes in die regels, volgt de labelknopjes, zoeken filtert hier. Klik op rij = selecteren (Shift = reeks), titel = details,
   "Alles kopiëren". Td-klassen niet `cel`/`label` noemen (botst met de kalenderopmaak).
 - **Selectie** (`staat.selectie`, ids): Ctrl/Shift+klik op een item, knop Selecteren in de details of vinkjes in de lijst.
   Balk onderaan: Kopiëren (elk item een regel "wo 4-11 14:00 Titel", hele week "week 45 Titel"), Maak zwart/rood,

@@ -1139,12 +1139,30 @@
       c.dataset.ids = JSON.stringify(ids); c.disabled = !ids.length;
       c.onchange = () => { const aan = !ids.every(id => staat.selectie.has(id)); for (const id of ids) kies(id, aan); };
     };
+    const standaard = meestVoorkomend(p.weken.map(w => w.kleur).filter(Boolean));
+    let periode = null;
     for (const w0 of p.weken.slice().sort((a, b) => a.maandag.localeCompare(b.maandag))) {
       const w = metWachtendeKop(w0);
       const its = (perWeek.get(w.id) || []).sort(opVolgorde);
-      if (!its.length) continue;
+      // bijzondere week (vakantie, finish, eindweek: andere kleur dan gewoon) = dunne gekleurde regel, ook zonder items
+      const bijzonder = w.kleur && w.kleur !== standaard;
+      const nieuwePeriode = w.periode !== periode;
+      if (!its.length && !bijzonder && !nieuwePeriode) continue;
       const tb = document.createElement('tbody');
       tb.dataset.ma = w.maandag;
+      if (nieuwePeriode) {
+        periode = w.periode;
+        const pr = document.createElement('tr'); pr.className = 'periodekop';
+        const th = document.createElement('th'); th.colSpan = 7; th.textContent = kortP(hoofdletter(w.periode || ''));
+        pr.append(th); tb.append(pr);
+      }
+      if (bijzonder) {
+        const br = document.createElement('tr'); br.className = 'bijzonder';
+        br.style.setProperty('--weekkleur', zacht(w.kleur));
+        const th = document.createElement('th'); th.colSpan = 7;
+        th.textContent = `wk ${w.nr} · ${DAG_KORT.format(alsDatum(w.maandag))}` + (w.thema ? ' · ' + w.thema.replace(/\s*\n\s*/g, ', ') : '');
+        br.append(th); tb.append(br);
+      }
       for (const it of its) tb.append(lijstRij(it, w));
       tabel.append(tb);
     }
