@@ -1016,7 +1016,11 @@
   const kaal = it => ({ id: it.id, week: it.week, soort: it.soort, datums: it.datums, heleWeek: it.heleWeek, tijd: it.tijd, titel: it.titel, origineel: it.origineel, nieuw: it.nieuw, bron: it.bron, let_op: [] });
 
   /* Volgt de labelknopjes (Activiteiten, Vergaderingen, Studentbesprekingen, Nieuw). */
-  const toonbaar = it => staat.labels[labelVan(it)] && (it.nieuw ? staat.toon.nieuw : staat.toon.gewoon);
+  /* Staat alleen Nieuw aan (alle andere labels uit), dan alle rode items, van elk label. */
+  const toonbaar = it => {
+    if (!Object.keys(LABELS).some(k => staat.labels[k])) return staat.toon.nieuw && it.nieuw;
+    return staat.labels[labelVan(it)] && (it.nieuw ? staat.toon.nieuw : staat.toon.gewoon);
+  };
 
   /* ---------- selectie (meerdere items tegelijk) ----------
    * Ctrl+klik (of Shift+klik) op een item, de knop Selecteren in de details, of de vinkjes in de lijst. Onderaan
@@ -1127,7 +1131,7 @@
     const tabel = document.createElement('table');
     tabel.className = 'lijsttabel';
     const kop = document.createElement('thead');
-    kop.innerHTML = '<tr><th class="k"><input type="checkbox" class="kiesgroep" aria-label="Alles selecteren"></th><th>Wanneer</th><th>Tijd</th><th>Titel</th><th>Label</th><th>Cel</th></tr>';
+    kop.innerHTML = '<tr><th class="k"><input type="checkbox" class="kiesgroep" aria-label="Alles selecteren"></th><th>Week</th><th>Wanneer</th><th>Tijd</th><th>Titel</th><th>Label</th><th>Cel</th></tr>';
     tabel.append(kop);
     lijstVolgorde = [];
     const kiesbaar = its => its.filter(it => !it.wacht).map(it => it.id);
@@ -1135,28 +1139,13 @@
       c.dataset.ids = JSON.stringify(ids); c.disabled = !ids.length;
       c.onchange = () => { const aan = !ids.every(id => staat.selectie.has(id)); for (const id of ids) kies(id, aan); };
     };
-    let periode = null;
     for (const w0 of p.weken.slice().sort((a, b) => a.maandag.localeCompare(b.maandag))) {
       const w = metWachtendeKop(w0);
       const its = (perWeek.get(w.id) || []).sort(opVolgorde);
       if (!its.length) continue;
       const tb = document.createElement('tbody');
       tb.dataset.ma = w.maandag;
-      if (w.periode !== periode) {
-        periode = w.periode;
-        const pr = document.createElement('tr'); pr.className = 'periodekop';
-        const th = document.createElement('th'); th.colSpan = 6; th.textContent = kortP(hoofdletter(w.periode || ''));
-        pr.append(th); tb.append(pr);
-      }
-      const wr = document.createElement('tr'); wr.className = 'weekkop';
-      if (w.kleur) wr.style.setProperty('--weekkleur', zacht(w.kleur));
-      const k = document.createElement('th'); k.className = 'k';
-      const c = document.createElement('input'); c.type = 'checkbox'; c.className = 'kiesgroep'; c.setAttribute('aria-label', 'Week ' + w.nr + ' selecteren');
-      groepVinkje(c, kiesbaar(its)); k.append(c);
-      const t = document.createElement('th'); t.colSpan = 5;
-      t.textContent = `Week ${w.nr} · ${DAG_KORT.format(alsDatum(w.maandag))}` + (w.lesweek ? ' · ' + w.lesweek : '') + (w.thema ? ' · ' + w.thema.replace(/\s*\n\s*/g, ', ') : '');
-      wr.append(k, t); tb.append(wr);
-      for (const it of its) tb.append(lijstRij(it));
+      for (const it of its) tb.append(lijstRij(it, w));
       tabel.append(tb);
     }
     groepVinkje(kop.querySelector('input'), kiesbaar(items));
@@ -1184,7 +1173,7 @@
     } else rol.scrollTop = was;
   }
 
-  function lijstRij(it) {
+  function lijstRij(it, w) {
     const tr = document.createElement('tr');
     tr.className = 'lijstrij ' + it.soort + (it.nieuw ? ' nieuw' : '') + (it.wacht ? ' wacht' : '') + (it.weg ? ' weg' : '') + (it.let_op.length ? ' letop' : '');
     tr.dataset.id = it.id;
@@ -1196,6 +1185,7 @@
       c.onclick = e => { e.stopPropagation(); kiesRij(it.id, e.shiftKey, c.checked); };
       k.append(c);
     } else k.textContent = '◷';
+    td(`wk ${w.nr} · ${kortP(w.periode || '')}`, 'weeknaam');
     td(wanneerTekst(it) || 'hele week', 'wanneer' + (it.heleWeek ? ' zacht' : ''));
     td(it.tijd || '', 'tijd');
     const tt = td('', 'titel');

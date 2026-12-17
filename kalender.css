@@ -379,3 +379,8 @@ body.met-selectie .lijsttabel { margin-bottom: 70px; }
 @media (max-width: 1150px) { .kort-weg { display: none; } #nieuwKnop { width: 28px; padding: 0; } .weergaven button { padding: 0 5px; } }
 .kop-links, .nav { overflow: hidden; }
 .kop-links .knop:focus-visible { outline-offset: -2px; }
+.lijsttabel { table-layout: auto; }
+.lijsttabel td { white-space: nowrap; vertical-align: middle; }
+.lijsttabel td.titel { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.lijsttabel .weeknaam { width: 1%; color: var(--zacht); font-size: 12px; }
+.lijsttabel tbody + tbody tr:first-child td { border-top: 1px solid var(--lijn); }

@@ -720,7 +720,12 @@ async function deel2(xlsx) {
     // ---------- lijst en selectie ----------
     await page.keyboard.press('l');
     await page.waitForSelector('#lijst:not([hidden]) .lijstrij');
-    check('lijst: raster weg, rijen per week', await page.isHidden('#raster') && await tel('#lijst tbody .weekkop') >= 3);
+    check('lijst: raster weg, één regel per item (geen weekkoppen)', await page.isHidden('#raster') && await tel('#lijst tbody[data-ma]') >= 3 && await tel('#lijst .weekkop') === 0);
+    check('lijst: één vinkje per rij', await tel('#lijst tbody input') === await tel('#lijst .lijstrij:not(.wacht)'));
+    for (const k of ['activiteit', 'vergadering', 'student']) await page.click('.labelknop.' + k);
+    const alleenRood = await page.locator('.lijstrij').evaluateAll(r => r.map(x => x.classList.contains('nieuw')));
+    check('alleen label Nieuw aan: alle rode items', alleenRood.length > 1 && alleenRood.every(Boolean), alleenRood);
+    for (const k of ['activiteit', 'vergadering', 'student']) await page.click('.labelknop.' + k);
     check('lijst: regel met datum en tijd', (await page.locator('.lijstrij', { hasText: 'Fietsenstalling' }).textContent()).includes('ma 24-813:00'));
     await page.locator('.lijstrij', { hasText: 'Picknick' }).click();
     await page.locator('.lijstrij', { hasText: 'Bootjesdag' }).click();

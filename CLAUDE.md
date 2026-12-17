@@ -80,14 +80,14 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   studentbesprekingen, geschreven als "studentbespr…" of voluit). Knopjes in de kop om labels te verbergen
   (`weergave.labels`; vervangt het oude vinkje Overleggen). "Nieuw" is een label zoals de rest (`weergave.toon`
   { nieuw, gewoon }): klik = rode items tonen/verbergen. Ctrl+klik op elk label = alleen dat label (bij Nieuw: alleen
-  rode items), nog een Ctrl+klik = alles weer aan. "periode 2" wordt overal getoond als "P2" (`kortP`). Kop is één regel: titel verborgen, Kantelen/Open in Excel als icoon; de kop breekt nooit af (flex-wrap: nowrap):
+  rode items), nog een Ctrl+klik = alles weer aan. Staan alle labels uit behalve Nieuw, dan alle rode items (`toonbaar`). "periode 2" wordt overal getoond als "P2" (`kortP`). Kop is één regel: titel verborgen, Kantelen/Open in Excel als icoon; de kop breekt nooit af (flex-wrap: nowrap):
   eerst krimpen de labelnamen (…), dan de titel; onder 1150px Nieuw als alleen +, onder 1100px alleen bolletjes. Test
   controleert één regel bij 1920-860px in maand/lijst/periode. Kolom A is leeg; er zijn geen andere inhoudsrijen.
 - Instelling **weekend tonen** (`weergave.weekend`). **Kantelen** in de periodeweergave (`weergave.gekanteld`): weken als
   kolommen en dagen als rijen, zoals in Excel. **Vandaag** scrolt naar vandaag (of de eerstvolgende week in de planning)
   en laat die cel even oplichten.
-- **Lijst** (weergave `lijst`, toets L): het hele schooljaar als tabel (per periode/week een kopje; wanneer, tijd,
-  titel, label, cel), volgt de labelknopjes, zoeken filtert hier. Klik op rij = selecteren (Shift = reeks), titel = details,
+- **Lijst** (weergave `lijst`, toets L): het hele schooljaar als platte tabel, één regel per item, geen
+  weekkoppen (week · P, wanneer, tijd, titel met …, label, cel), volgt de labelknopjes, zoeken filtert hier. Klik op rij = selecteren (Shift = reeks), titel = details,
   "Alles kopiëren". Td-klassen niet `cel`/`label` noemen (botst met de kalenderopmaak).
 - **Selectie** (`staat.selectie`, ids): Ctrl/Shift+klik op een item, knop Selecteren in de details of vinkjes in de lijst.
   Balk onderaan: Kopiëren (elk item een regel "wo 4-11 14:00 Titel", hele week "week 45 Titel"), Maak zwart/rood,
