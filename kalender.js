@@ -382,7 +382,7 @@
     doos.replaceChildren();
     const celLink = cel => {
       const a = document.createElement('a');
-      a.href = naarExcel(Bron.excelLink(staat.bron, staat.planning.blad, cel)); a.target = '_blank'; a.rel = 'noopener';
+      a.href = naarExcel(Bron.excelLink(staat.bron, staat.planning.blad, cel));
       a.className = 'celref'; a.textContent = cel; a.title = 'Open deze cel in Excel';
       return a;
     };
@@ -1406,7 +1406,7 @@
       knoppen.append(bewerk, kleur, sel);
     }
     const a = document.createElement('a');
-    a.className = 'knop'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = it.spook ? 'Open in Excel' : 'Open cel in Excel';
+    a.className = 'knop'; a.textContent = it.spook ? 'Open in Excel' : 'Open cel in Excel';
     a.href = naarExcel(Bron.excelLink(staat.bron, staat.planning.blad, it.spook ? null : it.bron.cel));
     knoppen.append(a);
     d.append(knoppen);

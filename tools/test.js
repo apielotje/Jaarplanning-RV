@@ -467,45 +467,39 @@ async function deel2(xlsx) {
     check('link opgeschoond en lokaal bewaard', !/share=|file=|mobileredirect/.test(opgeslagen) && opgeslagen.includes('sourcedoc=%7B11111111'), opgeslagen);
     check('niets in storage.sync', Object.keys(await page.evaluate(() => chrome.storage.sync.get(null))).length === 0);
 
-    // Excel-pagina van dit bestand (excelknop.js): zelf geopend = naar de kalender; vanuit de kalender = Excel + knopje
+    // Excel-pagina van dit bestand (excelknop.js): zelf geopend = kalender in hetzelfde tabblad; vanuit de kalender =
+    // Excel in hetzelfde tabblad, met knopje terug
     {
       const doc = g => `https://voorbeeld.sharepoint.com/teams/Team/_layouts/15/Doc.aspx?sourcedoc=%7B${g}-2222-3333-4444-555555555555%7D&action=default`;
       const kalUrl = `chrome-extension://${id}/kalender.html`;
-      const kalenders = () => ctx.pages().filter(p => p.url().startsWith(kalUrl)).length;
-      const voor = kalenders();
-      // 1. Excel zelf openen terwijl de kalender open staat: Excel-tabblad dicht, kalender naar voren
-      let excel = await ctx.newPage();
-      await excel.goto(doc('11111111')).catch(() => {});
-      for (let i = 0; i < 30 && !excel.isClosed(); i++) await page.waitForTimeout(100);
-      check('Excel zelf geopend: tabblad gaat dicht (kalender stond al open)', excel.isClosed());
-      gelijk('geen tweede kalender', kalenders(), voor);
-      // 2. Zonder open kalender: het Excel-tabblad wordt de kalender
-      await page.goto('about:blank');
-      excel = await ctx.newPage();
-      await excel.goto(doc('11111111')).catch(() => {});
-      await excel.waitForURL(u => String(u).startsWith(kalUrl), { timeout: 5000 }).catch(() => {});
-      check('Excel zelf geopend zonder kalender: wordt de kalender', excel.url().startsWith(kalUrl), excel.url());
-      await excel.close();
-      await page.goto(`${kalUrl}?maand=2026-08`);
-      await page.waitForSelector('.item');
-      // 3. Vanuit de kalender (knop Open in Excel) blijft Excel open, ook na verversen, met het knopje
-      const href = await page.getAttribute('#openExcel', 'href');
-      check('knop Excel in de kalender laat door (jprv=excel)', href.includes('jprv=excel'), href);
-      excel = await ctx.newPage();
-      await excel.goto(href);
-      await excel.waitForSelector('#jprv-knop', { timeout: 5000 }).catch(() => {});
-      check('vanuit de kalender: Excel blijft open met knop Naar kalender', !excel.isClosed() && await excel.locator('#jprv-knop').count() === 1);
-      await excel.goto(doc('11111111'));
-      await excel.waitForSelector('#jprv-knop', { timeout: 5000 }).catch(() => {});
-      check('verversen (zelfde tabblad): Excel blijft', !excel.isClosed() && excel.url().includes('sharepoint') && await excel.locator('#jprv-knop').count() === 1);
-      await excel.click('#jprv-knop');
-      await excel.waitForTimeout(500);
-      gelijk('knop opent geen tweede kalender (gaat naar het open tabblad)', kalenders(), 1);
-      if (process.env.SCHERMAFDRUK) await excel.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'excelknop.png') });
-      await excel.goto(doc('99999999'));
-      await excel.waitForTimeout(800);
-      check('ander Excel-bestand: niets', !excel.isClosed() && excel.url().includes('99999999') && await excel.locator('#jprv-knop').count() === 0);
-      await excel.close();
+      const aantal = () => ctx.pages().length;
+      // 1. Excel zelf openen: dit tabblad wordt de kalender, geen extra tabblad
+      const tab = await ctx.newPage();
+      const voor = aantal();
+      await tab.goto(doc('11111111')).catch(() => {});
+      await tab.waitForURL(u => String(u).startsWith(kalUrl), { timeout: 5000 }).catch(() => {});
+      check('Excel zelf geopend: hetzelfde tabblad wordt de kalender', tab.url().startsWith(kalUrl), tab.url());
+      gelijk('geen extra tabblad', aantal(), voor);
+      await tab.waitForSelector('.item');
+      // 2. Open in Excel vanuit de kalender: zelfde tabblad, Excel blijft (ook na verversen), knopje terug
+      const href = await tab.getAttribute('#openExcel', 'href');
+      check('knop Excel laat door (jprv=excel) en opent geen nieuw tabblad', href.includes('jprv=excel') && !(await tab.getAttribute('#openExcel', 'target')), href);
+      await tab.click('#openExcel');
+      await tab.waitForSelector('#jprv-knop', { timeout: 5000 }).catch(() => {});
+      check('Open in Excel: zelfde tabblad met knop Naar kalender', tab.url().includes('sharepoint') && await tab.locator('#jprv-knop').count() === 1, tab.url());
+      gelijk('nog steeds geen extra tabblad', aantal(), voor);
+      await tab.reload();
+      await tab.waitForSelector('#jprv-knop', { timeout: 5000 }).catch(() => {});
+      check('verversen: Excel blijft', tab.url().includes('sharepoint') && await tab.locator('#jprv-knop').count() === 1);
+      if (process.env.SCHERMAFDRUK) await tab.screenshot({ path: path.join(process.env.SCHERMAFDRUK, 'excelknop.png') });
+      await tab.click('#jprv-knop');
+      await tab.waitForURL(u => String(u).startsWith(kalUrl), { timeout: 5000 }).catch(() => {});
+      check('knop Naar kalender: zelfde tabblad', tab.url().startsWith(kalUrl), tab.url());
+      gelijk('knop: geen extra tabblad', aantal(), voor);
+      await tab.goto(doc('99999999'));
+      await tab.waitForTimeout(800);
+      check('ander Excel-bestand: niets', tab.url().includes('99999999') && await tab.locator('#jprv-knop').count() === 0);
+      await tab.close();
       await page.bringToFront();
     }
 

@@ -6,19 +6,18 @@ async function openKalender(zoek = '', vervangTab = null) {
   const url = chrome.runtime.getURL('kalender.html');
   // Ook een kalender met iets achter het adres (?weergave=…, ?maand=…) telt als open.
   const ctx = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).find(c => c.documentUrl && c.documentUrl.split(/[?#]/)[0] === url);
-  if (ctx && ctx.tabId >= 0) {
+  if (vervangTab != null) {
+    // Vanuit Excel: in hetzelfde tabblad naar de kalender (gebruiker: geen nieuw tabblad).
+    await chrome.tabs.update(vervangTab, { url: url + zoek });
+  } else if (ctx && ctx.tabId >= 0) {
     await chrome.tabs.update(ctx.tabId, { active: true });
     if (ctx.windowId >= 0) await chrome.windows.update(ctx.windowId, { focused: true });
-    if (vervangTab != null) await chrome.tabs.remove(vervangTab).catch(() => {});
-  } else if (vervangTab != null) {
-    await chrome.tabs.update(vervangTab, { url: url + zoek });
   } else {
     await chrome.tabs.create({ url: url + zoek });
   }
 }
 chrome.action.onClicked.addListener(() => openKalender());
-// excelknop.js: knopje "Naar kalender" (open/toon de kalender) en de Excel-pagina zelf vervangen door de kalender
-// (vervang: staat de kalender al open, dan dat tabblad tonen en het Excel-tabblad sluiten).
+// excelknop.js: de Excel-pagina en het knopje "Naar kalender" gaan in hetzelfde tabblad naar de kalender (vervang).
 chrome.runtime.onMessage.addListener((m, afzender) => {
   if (m && m.open === 'kalender' && afzender.tab) openKalender('', m.vervang ? afzender.tab.id : null).catch(() => {});
 });

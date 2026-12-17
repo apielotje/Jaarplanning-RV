@@ -1,6 +1,5 @@
 /* Op SharePoint, bij het gekoppelde bestand (zelfde bestands-ID als bron.link, of zelfde pad bij een directe link):
- * - Wie de Excel-pagina opent, komt in de kalender (dit tabblad wordt de kalender, of het open kalendertabblad komt
- *   naar voren en dit tabblad gaat dicht).
+ * - Wie de Excel-pagina opent, komt in de kalender, in hetzelfde tabblad.
  * - Behalve als je vanuit de kalender naar Excel gaat (link met jprv=excel, of een klik daarop in de laatste minuut):
  *   dan blijft Excel open, ook na verversen (sessionStorage), met rechtsonder een knopje "Naar kalender". */
 (async () => {
@@ -35,6 +34,6 @@
   Object.assign(knop.querySelector('svg').style, { width: '17px', height: '17px', fill: 'none', stroke: 'currentColor', strokeWidth: '1.7', strokeLinecap: 'round' });
   knop.onmouseenter = () => { s.opacity = '1'; s.background = '#115ea3'; };
   knop.onmouseleave = () => { s.opacity = '.92'; s.background = '#0f6cbd'; };
-  knop.onclick = () => chrome.runtime.sendMessage({ open: 'kalender' });
+  knop.onclick = () => { sessionStorage.removeItem('jprv-excel'); chrome.runtime.sendMessage({ open: 'kalender', vervang: true }); };
   document.documentElement.append(knop);
 })().catch(() => {});

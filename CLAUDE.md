@@ -20,8 +20,9 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   `runtime.getContexts`, dus geen permissie "tabs" nodig).
 - `excelknop.js` (content script op `https://*.sharepoint.com/*`, document_start), alleen bij het gekoppelde bestand
   (sourcedoc-GUID uit `bron.link`, of zelfde pad). **0.10.0 (gebruiker):** wie de Excel-pagina zelf opent, komt in de
-  kalender: bericht `{ open: 'kalender', vervang: true }`, background.js toont het open kalendertabblad en sluit het
-  Excel-tabblad, of maakt van dat tabblad de kalender. Links naar Excel vanuit de kalender (`naarExcel`: knop Open in
+  kalender: bericht `{ open: 'kalender', vervang: true }`, background.js maakt van dat tabblad de kalender. **0.10.1
+  (gebruiker): alles in hetzelfde tabblad**, geen nieuw tabblad: Excel -> kalender, Open in Excel / Open cel in Excel
+  (geen target) en het knopje "Naar kalender" (ook vervang). Alleen "Open SharePoint" bij INLOG blijft een nieuw tabblad. Links naar Excel vanuit de kalender (`naarExcel`: knop Open in
   Excel, Open cel in Excel, Open SharePoint bij INLOG) krijgen `jprv=excel` en zetten `excelDoorlaten` (tijd, 60 s geldig,
   voor als SharePoint de parameter weglaat): dan blijft Excel open, ook na verversen (`sessionStorage` `jprv-excel`), met
   rechtsonder het knopje "Naar kalender" (0.9.0). Niet gemeten in de echte Excel Online: plek van het knopje, en of
