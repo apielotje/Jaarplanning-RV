@@ -414,5 +414,16 @@ body.met-selectie .lijsttabel { margin-bottom: 70px; }
 .treffer.sterk { border-style: solid; border-color: #2da44e; background: #dafbe1; }
 .treffer.nieuw { color: var(--nieuw); }
 .treffer:hover { filter: brightness(.96); }
+.trefferpaar { display: inline-flex; max-width: 100%; margin: 1px 4px 1px 0; vertical-align: middle; }
+.trefferpaar .treffer { margin: 0; border-radius: 10px 0 0 10px; min-width: 0; }
+.klopt { flex: none; padding: 0 7px; border: 1px solid #afb8c1; border-left: 0; border-radius: 0 10px 10px 0; background: #fff;
+  font: inherit; font-size: 12px; color: #1a7f37; cursor: pointer; }
+.trefferpaar .treffer:not(.sterk) + .klopt { border-style: dashed; }
+.trefferpaar .treffer.sterk + .klopt { border-color: #2da44e; background: #dafbe1; }
+.klopt:hover { background: #2da44e; border-color: #2da44e; color: #fff; }
+.treffer.bevestigd { border-style: solid; border-color: #2da44e; background: #dafbe1; }
+.treffer.bevestigd::before { content: '✓ '; color: #1a7f37; font-weight: 700; }
+.excelvink { font-size: 11px; color: var(--zacht); white-space: nowrap; }
+.excelvink.aan { color: #1a7f37; }
 .advies .knop.klein { margin-left: 8px; }
 .lijstsamen label.vink { height: auto; margin-left: 8px; color: var(--tekst); }

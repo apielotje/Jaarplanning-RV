@@ -70,7 +70,7 @@ function maakXlsx(cellen) {
     'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Checklist" sheetId="2" r:id="rId2"/><sheet name="PLANNING &amp; ZO" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="worksheet" Target="/xl/worksheets/sheet2.xml"/><Relationship Id="rId3" Type="theme" Target="theme/theme1.xml"/></Relationships>`,
     'xl/worksheets/sheet1.xml': sheet,
-    'xl/worksheets/sheet2.xml': '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Koffieoverleg</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Pizzacursus voor iedereen</t></is></c><c r="B2" t="inlineStr"><is><t>sep</t></is></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>Kerstpakketten bestellen</t></is></c></row></sheetData></worksheet>',
+    'xl/worksheets/sheet2.xml': '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Koffieoverleg</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Pizzacursus voor iedereen</t></is></c><c r="B2" t="inlineStr"><is><t>sep</t></is></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>Kerstpakketten bestellen</t></is></c></row><row r="4"><c r="A4" t="inlineStr"><is><t>Vliegers kopen</t></is></c><c r="B4" t="b"><v>1</v></c></row><row r="5"><c r="A5" t="inlineStr"><is><t>✓ Taart bestellen</t></is></c><c r="B5" t="inlineStr"><is><t>okt</t></is></c></row><row r="6"><c r="A6" t="inlineStr"><is><t>Bootjes huren</t></is></c><c r="B6" t="inlineStr"><is><t>☐</t></is></c></row></sheetData></worksheet>',
     'xl/sharedStrings.xml': `<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${sst.length}" uniqueCount="${sst.length}">${sst.join('')}</sst>`,
     'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
       <fonts count="2"><font><sz val="8"/><color theme="1"/><name val="Arial"/></font><font><sz val="8"/><color rgb="FFFF0000"/><name val="Arial"/></font></fonts>
@@ -125,7 +125,8 @@ async function deel1() {
 
   const p = await Planning.leesBestand(ab);
   gelijk('blad gekozen (niet Checklist)', p.blad, 'PLANNING & ZO');
-  gelijk('checklist gelezen', p.checklist && [p.checklist.blad, p.checklist.punten.map(x => x.tekst)], ['Checklist', ['Koffieoverleg', 'Pizzacursus voor iedereen · sep', 'Kerstpakketten bestellen']]);
+  gelijk('checklist gelezen', p.checklist && [p.checklist.blad, p.checklist.punten.map(x => x.tekst)], ['Checklist', ['Koffieoverleg', 'Pizzacursus voor iedereen · sep', 'Kerstpakketten bestellen', 'Vliegers kopen', 'Taart bestellen · okt', 'Bootjes huren']]);
+  gelijk('checklist vinkjes uit Excel', p.checklist.punten.map(x => [x.vink, x.vinkCel]), [[null, null], [null, null], [null, null], [true, 'B4'], [true, 'A5'], [false, 'B6']]);
   const adv = t => Checklist.advies(p.checklist.punten.find(x => x.tekst.startsWith(t)), p.items).map(a => a.item.titel);
   check('checklist advies: gevonden', adv('Pizza').includes('Pizzacursus') && adv('Koffie').some(t => /Koffieoverleg/.test(t)), [adv('Pizza'), adv('Koffie')]);
   gelijk('checklist advies: niet gevonden', adv('Kerst'), []);
@@ -812,7 +813,15 @@ async function deel2(xlsx) {
     // ---------- checklist ----------
     await page.keyboard.press('c');
     await page.waitForSelector('#checklist:not([hidden]) .checkrij');
-    gelijk('checklist: punten', await tel('.checkrij'), 3);
+    gelijk('checklist: punten', await tel('.checkrij'), 6);
+    check('checklist: vinkje uit Excel aangevinkt', await page.locator('.checkrij', { hasText: 'Vliegers' }).locator('input').isChecked()
+      && !(await page.locator('.checkrij', { hasText: 'Bootjes' }).locator('input').isChecked()));
+    await page.locator('.checkrij', { hasText: 'Pizzacursus' }).locator('.klopt').first().click();
+    await page.waitForSelector('.checkrij.klaar:has-text("Pizzacursus") .treffer.bevestigd');
+    check('checklist: klopt = afgevinkt met dat item', (await page.locator('.checkrij', { hasText: 'Pizzacursus' }).locator('.treffer').count()) === 1
+      && await page.locator('.checkrij', { hasText: 'Pizzacursus' }).locator('input').isChecked());
+    await page.locator('.checkrij', { hasText: 'Pizzacursus' }).locator('input').uncheck();
+    await page.waitForSelector('.checkrij:not(.klaar):has-text("Pizzacursus") .klopt');
     check('checklist: advies gevonden', (await page.locator('.checkrij', { hasText: 'Pizzacursus' }).locator('.treffer').count()) >= 1);
     check('checklist: niet gevonden + In planning', (await page.locator('.checkrij', { hasText: 'Kerstpakketten' }).textContent()).includes('niet gevonden'));
     await page.locator('.checkrij', { hasText: 'Kerstpakketten' }).locator('input').check();
