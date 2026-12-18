@@ -112,7 +112,9 @@ Zelfde stijl als apielotje/Simulise-RV en Outlook-RV (Nederlandse namen, geen bi
   stonden los in de tekst):** vinkjes in het blad worden herkend en uit de tekst gehaald (`vink`, `vinkCel`): TRUE/FALSE-cel,
   cel met alleen ✓ ✔ ☑ ✅ x v ja ok / ☐ ✗ ☒ nee, Wingdings ü þ / Wingdings 2 P R, of zo'n teken voor/achter de tekst
   (welke vorm de echte checklist gebruikt is niet gemeten). Vinkje in Excel = afgewerkt, tenzij hier anders gezet.
-  ✓-knopje naast elk voorstel = "klopt": punt afgevinkt met dat item (daarna alleen dat item, groen). Afvinken alleen
+  ✓-knopje naast elk voorstel = "klopt": punt afgevinkt met dat item (daarna alleen dat item, groen). **0.12.0:** ✕ = "klopt
+  niet": voorstel weg voor dat punt (`checklistNee` { sleutel: [originele regel in kleine letters] }), het volgende
+  voorstel schuift door; "↺ n afgewezen" zet ze terug, zonder voorstellen staat er "geen andere voorstellen". Afvinken alleen
   lokaal (`checklistKlaar`, sleutel = tekst, waarde datum | { datum, item } | false = hier uit, Excel aan), Excel verandert niet.
 - Wachtende items: ◷ en doorzichtig, **geen** gestippelde rand (gebruiker).
 - `kalender.html/.css/.js`: weergaven **Week / Maand / Periode / Schooljaar** (knoppen in de kop, toetsen W/M/P/J,

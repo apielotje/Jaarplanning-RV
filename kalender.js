@@ -7,6 +7,8 @@
  *  - chrome.storage.local `wachtrij` [ bewerking ]        : wijzigingen die nog naar Excel moeten
  *  - chrome.storage.local `checklistKlaar` { sleutel: datum | { datum, item: { id, tekst } } | false } : afgewerkte
  *    checklistpunten (alleen hier, niet in Excel); false = hier uitgevinkt terwijl Excel een vinkje heeft
+ *  - chrome.storage.local `checklistNee` { sleutel: [regel] } : afgewezen voorstellen per checklistpunt (✕), regel = originele
+ *    regel van het item in kleine letters (blijft gelijk als het item een rij verschuift)
  * Namen uit de planning blijven op deze computer; er gaat niets naar een andere plek dan SharePoint.
  *
  * Bewerken: elke wijziging gaat eerst in de wachtrij en wordt meteen (als "wacht op Excel") in de kalender getoond.
@@ -68,9 +70,10 @@
 
   /* ---------- opstarten ---------- */
   async function start() {
-    const { bron, cache, weergave, wachtrij, checklistKlaar, checklistVerberg } = await chrome.storage.local.get(['bron', 'cache', 'weergave', 'wachtrij', 'checklistKlaar', 'checklistVerberg']);
+    const { bron, cache, weergave, wachtrij, checklistKlaar, checklistVerberg, checklistNee } = await chrome.storage.local.get(['bron', 'cache', 'weergave', 'wachtrij', 'checklistKlaar', 'checklistVerberg', 'checklistNee']);
     staat.klaar = checklistKlaar || {};
     staat.verbergKlaar = !!checklistVerberg;
+    staat.nee = checklistNee || {};
     if (weergave) {
       if (weergave.toon) staat.toon = { nieuw: weergave.toon.nieuw !== false, gewoon: weergave.toon.gewoon !== false };
       else if (weergave.alleenNieuw) staat.toon.gewoon = false; // oude instelling
@@ -1281,7 +1284,7 @@
    * Elk punt met advies: staat het al in de planning (lib/checklist.js)? Een vinkje in Excel (pt.vink) telt als
    * afgewerkt; zelf (af)vinken = alleen op deze computer (chrome.storage.local.checklistKlaar, sleutel = de tekst van het
    * punt) en gaat voor, Excel verandert niet. ✓ naast een voorstel = "klopt": punt afgevinkt met dat item erbij, daarna
-   * alleen dat item (groen). Klik op een treffer = details; "In planning" opent het formulier met de tekst als titel. */
+   * alleen dat item (groen). ✕ = "klopt niet": dat voorstel weg (checklistNee), het volgende schuift door; ↺ zet ze terug. Klik op een treffer = details; "In planning" opent het formulier met de tekst als titel. */
   const puntSleutel = pt => pt.tekst.toLowerCase();
   /* Afgewerkt? Eigen keuze op deze computer gaat voor, anders het vinkje in Excel (pt.vink). */
   function puntKlaar(pt) {
@@ -1294,6 +1297,13 @@
     if (!item && klaar === (pt.vink === true)) delete staat.klaar[k]; // zelfde als Excel: Excel volgen
     else staat.klaar[k] = klaar ? { datum: vandaag(), ...(item ? { item } : {}) } : false;
     await chrome.storage.local.set({ checklistKlaar: staat.klaar });
+    teken();
+  }
+  const neeSleutel = it => it.origineel.trim().toLowerCase();
+  async function zetNee(pt, item) {
+    const k = puntSleutel(pt);
+    if (item) staat.nee[k] = [...new Set([...(staat.nee[k] || []), neeSleutel(item)])]; else delete staat.nee[k];
+    await chrome.storage.local.set({ checklistNee: staat.nee });
     teken();
   }
   function trefferKnop(item, score, p) {
@@ -1333,7 +1343,8 @@
       nTotaal++;
       if (pt.vink != null) nExcel++;
       const { klaar, item: bevestigd } = puntKlaar(pt);
-      const treffers = Checklist.advies(pt, items);
+      const nee = new Set(staat.nee[puntSleutel(pt)] || []);
+      const treffers = Checklist.advies(pt, items, Infinity).filter(x => !nee.has(neeSleutel(x.item))).slice(0, 3);
       if (klaar) nKlaar++;
       if (treffers.length || bevestigd) nGevonden++;
       if (staat.zoek && !pt.tekst.toLowerCase().includes(staat.zoek)) continue;
@@ -1363,17 +1374,29 @@
           ja.title = 'Klopt: dit is het, punt afvinken';
           ja.setAttribute('aria-label', 'Klopt, afvinken: ' + b.textContent);
           ja.onclick = e => { e.stopPropagation(); zetKlaar(pt, true, { id: item.id, tekst: b.textContent }); };
+          const weg = document.createElement('button');
+          weg.type = 'button'; weg.className = 'kloptniet'; weg.textContent = '✕';
+          weg.title = 'Klopt niet: ander voorstel tonen';
+          weg.setAttribute('aria-label', 'Klopt niet: ' + b.textContent);
+          weg.onclick = e => { e.stopPropagation(); zetNee(pt, item); };
           const paar = document.createElement('span'); paar.className = 'trefferpaar';
-          paar.append(b, ja);
+          paar.append(b, ja, weg);
           a.append(paar);
         }
       } else {
-        const n = document.createElement('span'); n.className = 'zacht'; n.textContent = 'niet gevonden';
+        const n = document.createElement('span'); n.className = 'zacht'; n.textContent = nee.size ? 'geen andere voorstellen' : 'niet gevonden';
         const plusB = document.createElement('button');
         plusB.type = 'button'; plusB.className = 'knop klein'; plusB.textContent = '+ In planning';
         plusB.title = 'Nieuw item met deze tekst als titel';
         plusB.onclick = () => openFormulier(null, { datum: vandaag(), titel: pt.hoofd || pt.tekst });
         a.append(n, plusB);
+      }
+      if (!bevestigd && nee.size) {
+        const terug = document.createElement('button');
+        terug.type = 'button'; terug.className = 'neeterug'; terug.textContent = `↺ ${nee.size} afgewezen`;
+        terug.title = 'Afgewezen voorstellen weer tonen';
+        terug.onclick = e => { e.stopPropagation(); zetNee(pt, null); };
+        a.append(terug);
       }
       const cel = document.createElement('td'); cel.className = 'celnaam'; cel.textContent = pt.cel;
       if (pt.vink != null) {
@@ -1386,7 +1409,7 @@
     }
     tabel.append(tb);
     rol.append(tabel);
-    samen.textContent = `${nTotaal} punten · ${nKlaar} afgewerkt · ${nGevonden} gevonden in de planning. ` + (nExcel ? 'Vinkjes uit Excel tellen mee; zelf (af)vinken' : 'Afvinken') + ' blijft op deze computer, Excel verandert niet. ✓ naast een voorstel = klopt, afvinken.';
+    samen.textContent = `${nTotaal} punten · ${nKlaar} afgewerkt · ${nGevonden} gevonden in de planning. ` + (nExcel ? 'Vinkjes uit Excel tellen mee; zelf (af)vinken' : 'Afvinken') + ' blijft op deze computer, Excel verandert niet. Bij een voorstel: ✓ = klopt, afvinken; ✕ = klopt niet, ander voorstel.';
     const v = document.createElement('label'); v.className = 'vink';
     const vc = document.createElement('input'); vc.type = 'checkbox'; vc.checked = staat.verbergKlaar;
     vc.onchange = () => { staat.verbergKlaar = vc.checked; chrome.storage.local.set({ checklistVerberg: vc.checked }); teken(); };

@@ -822,6 +822,15 @@ async function deel2(xlsx) {
       && await page.locator('.checkrij', { hasText: 'Pizzacursus' }).locator('input').isChecked());
     await page.locator('.checkrij', { hasText: 'Pizzacursus' }).locator('input').uncheck();
     await page.waitForSelector('.checkrij:not(.klaar):has-text("Pizzacursus") .klopt');
+    const koffie = () => page.locator('.checkrij', { hasText: 'Koffieoverleg' }).locator('.trefferpaar .treffer').allTextContents();
+    const kVoor = await koffie();
+    await page.locator('.checkrij', { hasText: 'Koffieoverleg' }).locator('.kloptniet').first().click();
+    await page.waitForSelector('.checkrij:has-text("Koffieoverleg") .neeterug');
+    const kNa = await koffie();
+    check('checklist: klopt niet = voorstel weg', !kNa.includes(kVoor[0]) && kNa.length >= kVoor.length - 1, [kVoor, kNa]);
+    await page.locator('.checkrij', { hasText: 'Koffieoverleg' }).locator('.neeterug').click();
+    await page.waitForFunction(() => !document.querySelector('.neeterug'));
+    gelijk('checklist: afgewezen terugzetten', await koffie(), kVoor);
     check('checklist: advies gevonden', (await page.locator('.checkrij', { hasText: 'Pizzacursus' }).locator('.treffer').count()) >= 1);
     check('checklist: niet gevonden + In planning', (await page.locator('.checkrij', { hasText: 'Kerstpakketten' }).textContent()).includes('niet gevonden'));
     await page.locator('.checkrij', { hasText: 'Kerstpakketten' }).locator('input').check();

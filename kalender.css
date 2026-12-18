@@ -421,6 +421,14 @@ body.met-selectie .lijsttabel { margin-bottom: 70px; }
 .trefferpaar .treffer:not(.sterk) + .klopt { border-style: dashed; }
 .trefferpaar .treffer.sterk + .klopt { border-color: #2da44e; background: #dafbe1; }
 .klopt:hover { background: #2da44e; border-color: #2da44e; color: #fff; }
+.klopt { border-radius: 0; }
+.kloptniet { flex: none; padding: 0 7px; border: 1px solid #afb8c1; border-left: 0; border-radius: 0 10px 10px 0; background: #fff;
+  font: inherit; font-size: 11px; color: var(--zacht); cursor: pointer; }
+.trefferpaar .treffer:not(.sterk) ~ .kloptniet { border-style: dashed; }
+.trefferpaar .treffer.sterk ~ .kloptniet { border-color: #2da44e; }
+.kloptniet:hover { background: #cf222e; border-color: #cf222e; color: #fff; }
+.neeterug { margin-left: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; color: var(--zacht); cursor: pointer; }
+.neeterug:hover { color: var(--tekst); text-decoration: underline; }
 .treffer.bevestigd { border-style: solid; border-color: #2da44e; background: #dafbe1; }
 .treffer.bevestigd::before { content: '✓ '; color: #1a7f37; font-weight: 700; }
 .excelvink { font-size: 11px; color: var(--zacht); white-space: nowrap; }
